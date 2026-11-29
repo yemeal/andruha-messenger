@@ -26,6 +26,9 @@ EXAMPLE_SCHEMAS = {
     "messaging/receipt-watermark-advanced.v1": (
         "messaging/events/receipt-watermark-advanced.v1.schema.json"
     ),
+    "messaging/receipt-watermark-advanced.v2": (
+        "messaging/events/receipt-watermark-advanced.v2.schema.json"
+    ),
     "envelope/dlq-envelope.v1": "envelope/dlq-envelope.v1.schema.json",
 }
 

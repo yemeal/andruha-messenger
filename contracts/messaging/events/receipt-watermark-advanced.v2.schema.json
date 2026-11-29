@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:andruha:contracts:messaging:receipt-watermark-advanced:v2",
+  "title": "receipt.watermark_advanced.v2",
+  "description": "A group receipt snapshot routed to a covered message author. Versions are scoped to dialogId and readerId.",
+  "allOf": [
+    {"$ref": "urn:andruha:contracts:envelope:event-envelope:v1"},
+    {
+      "properties": {
+        "eventType": {"const": "receipt.watermark_advanced.v2"},
+        "schemaVersion": {"const": 2},
+        "producer": {"const": "andruha-messages-dialogues-service"},
+        "payload": {
+          "type": "object",
+          "required": [
+            "targetUserId",
+            "dialogId",
+            "readerId",
+            "statusVersion",
+            "deliveredThrough",
+            "readThrough"
+          ],
+          "properties": {
+            "targetUserId": {"type": "string", "format": "uuid"},
+            "dialogId": {"type": "string", "format": "uuid"},
+            "readerId": {"type": "string", "format": "uuid"},
+            "statusVersion": {"type": "integer", "minimum": 2},
+            "deliveredThrough": {"$ref": "#/$defs/checkpoint"},
+            "readThrough": {
+              "anyOf": [{"$ref": "#/$defs/checkpoint"}, {"type": "null"}]
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "checkpoint": {
+      "type": "object",
+      "required": ["messageId", "position"],
+      "properties": {
+        "messageId": {"type": "string", "format": "uuid"},
+        "position": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    }
+  }
+}
