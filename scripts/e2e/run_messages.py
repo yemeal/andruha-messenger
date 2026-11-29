@@ -112,7 +112,7 @@ def run(*, keep=False):
                     "runtime",
                     "-t",
                     f"andruha/{service}:{tag}",
-                    str(ROOT / "services" / service),
+                    str(ROOT / "services" / "backend" / service),
                 ],
                 f"build-{service}",
             )

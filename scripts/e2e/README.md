@@ -1,9 +1,9 @@
 # Identity / Profile E2E
 
-Run from `services/identity-service`, using its existing uv environment:
+Run from `services/backend/identity-service`, using its existing uv environment:
 
 ```powershell
-rtk proxy uv run python ../../scripts/e2e/run.py --relay-repeats 2
+rtk proxy uv run python ../../../scripts/e2e/run.py --relay-repeats 2
 ```
 
 Requires Docker Desktop with Linux containers. The runner builds the current working trees, creates a separate Compose project with fresh volumes and keys, applies both Alembic migrations, and runs the scenarios in `identity.py`. No existing database or Docker project is reused. Cleanup removes only the generated project's containers, network and volumes. `--keep` preserves the test project for inspection.
@@ -23,7 +23,7 @@ Success means the tested state converges: every completed registration has exact
 To rerun selected scenarios on a retained project, pass its artifact directory:
 
 ```powershell
-rtk proxy uv run python ../../scripts/e2e/identity.py C:/path/to/artifacts --only concurrent_refresh_same_key global_consistency_and_kafka_delivery
+rtk proxy uv run python ../../../scripts/e2e/identity.py C:/path/to/artifacts --only concurrent_refresh_same_key global_consistency_and_kafka_delivery
 ```
 
 Selected runs create new users and overwrite `results.json`; copy prior results first. Scenarios using `main_user` require `registration_login_profile` in the selection. Keep a single runner active per test project because failure injection changes shared service availability.
@@ -46,10 +46,10 @@ registration and Profile BLOCKED lifecycle independently of Identity eligibility
 
 ## Messages Direct/Saved text E2E
 
-From `services/identity-service`, using its existing locked uv environment:
+From `services/backend/identity-service`, using its existing locked uv environment:
 
 ```powershell
-rtk proxy uv run python ../../scripts/e2e/run_messages.py
+rtk proxy uv run python ../../../scripts/e2e/run_messages.py
 ```
 
 The runner additionally builds Messages, starts a private Cassandra, creates its

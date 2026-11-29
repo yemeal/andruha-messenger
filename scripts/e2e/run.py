@@ -39,7 +39,7 @@ def main(
                     "runtime",
                     "-t",
                     f"andruha/{service}:{IMAGE_TAG}",
-                    str(ROOT / "services" / service),
+                    str(ROOT / "services" / "backend" / service),
                 ],
                 f"build-{service}",
             )
@@ -82,7 +82,7 @@ def main(
                     "--show-capture=no",
                 ],
                 "messages-identity-lookup",
-                cwd=ROOT / "services/messages-dialogues-service",
+                cwd=ROOT / "services/backend/messages-dialogues-service",
                 env=lookup_environment,
             )
             suite.executor.shutdown()

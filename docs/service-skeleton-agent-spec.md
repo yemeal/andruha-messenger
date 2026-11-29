@@ -40,12 +40,12 @@ Use the existing `C:\Projects\Andruha` directory as the `andruha-messenger` supe
 | Repository | Local path | Future responsibility | Port |
 |---|---|---|---:|
 | `andruha-messenger` | repository root | Integration, Compose, docs, contracts | — |
-| `andruha-api-gateway` | `services/api-gateway` | NGINX edge routing | 8080 |
-| `andruha-identity-service` | `services/identity-service` | Credentials and authentication sessions | 8001 |
-| `andruha-user-profile-service` | `services/user-profile-service` | Editable public profile data | 8002 |
-| `andruha-messages-dialogues-service` | `services/messages-dialogues-service` | Dialogues, messages, receipts | 8003 |
-| `andruha-websocket-gateway-service` | `services/websocket-gateway-service` | Realtime connections and delivery | 8004 |
-| `andruha-object-storage-service` | `services/object-storage-service` | Media upload/access boundary | 8005 |
+| `andruha-api-gateway` | `services/backend/api-gateway` | NGINX edge routing | 8080 |
+| `andruha-identity-service` | `services/backend/identity-service` | Credentials and authentication sessions | 8001 |
+| `andruha-user-profile-service` | `services/backend/user-profile-service` | Editable public profile data | 8002 |
+| `andruha-messages-dialogues-service` | `services/backend/messages-dialogues-service` | Dialogues, messages, receipts | 8003 |
+| `andruha-websocket-gateway-service` | `services/backend/websocket-gateway-service` | Realtime connections and delivery | 8004 |
+| `andruha-object-storage-service` | `services/backend/object-storage-service` | Media upload/access boundary | 8005 |
 
 There is no separate Notification Service in this MVP skeleton. Online message events and notifications belong to the WebSocket Gateway boundary; durable message/read state belongs to Messages and Dialogues. Do not implement either behavior now.
 

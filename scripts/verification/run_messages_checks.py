@@ -42,7 +42,7 @@ def main() -> int:
         if sys.argv[1:]:
             return subprocess.run(
                 ["uv", "run", "pytest", *sys.argv[1:]],
-                cwd=ROOT / "services/messages-dialogues-service", env=environment, check=False,
+                cwd=ROOT / "services/backend/messages-dialogues-service", env=environment, check=False,
             ).returncode
         return subprocess.run(
             [sys.executable, "scripts/codex-service.py", "messages-dialogues-service", "integration"],

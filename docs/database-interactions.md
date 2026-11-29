@@ -16,7 +16,7 @@ Messages проверяет регистрацию через защищённы
 Все CQL runtime и миграций асинхронны. Согласованное исключение — только native
 `connect/shutdown` в ограниченном lifecycle executor. Подключение, таблицы,
 consistency/LWT, timeout и unknown outcome, cancellation, paging, migration lock,
-resume и команды собраны в [полном кратком справочнике Cassandra](../services/messages-dialogues-service/docs/database-interactions.md).
+resume и команды собраны в [полном кратком справочнике Cassandra](../services/backend/messages-dialogues-service/docs/database-interactions.md).
 
 Readiness Profile проверяет БД/schema; недоступность PostgreSQL даёт ready503 и
 business503. Messages business role проверяет Cassandra/schema и использует

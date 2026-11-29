@@ -7,12 +7,12 @@
 
 | Сервис | Инструкции | Что учтено при адаптации |
 | --- | --- | --- |
-| Identity | [AGENTS.md](../../services/identity-service/AGENTS.md) | Существующие mutation helpers и clock, отсутствие OCC-базы, регистрация с восстановлением, refresh/outbox, Testcontainers. |
-| User Profile | [AGENTS.md](../../services/user-profile-service/AGENTS.md) | Четыре базовых класса, атомарное обновление и OCC, CommandBus/idempotency, privacy, реальные PostgreSQL/Valkey тесты. |
-| Messages / Dialogues | [AGENTS.md](../../services/messages-dialogues-service/AGENTS.md) | Реализованный HTTP-каркас и будущая граница хранения сообщений. |
-| Object Storage | [AGENTS.md](../../services/object-storage-service/AGENTS.md) | Каркас, граница metadata/storage и отсутствующие пока адаптеры. |
-| WebSocket Gateway | [AGENTS.md](../../services/websocket-gateway-service/AGENTS.md) | Каркас, ответственность realtime и будущие проверки соединений. |
-| API Gateway | [AGENTS.md](../../services/api-gateway/AGENTS.md) | NGINX, доверенные proxy headers и smoke в CI; Python-разделы не применяются. |
+| Identity | [AGENTS.md](../../services/backend/identity-service/AGENTS.md) | Существующие mutation helpers и clock, отсутствие OCC-базы, регистрация с восстановлением, refresh/outbox, Testcontainers. |
+| User Profile | [AGENTS.md](../../services/backend/user-profile-service/AGENTS.md) | Четыре базовых класса, атомарное обновление и OCC, CommandBus/idempotency, privacy, реальные PostgreSQL/Valkey тесты. |
+| Messages / Dialogues | [AGENTS.md](../../services/backend/messages-dialogues-service/AGENTS.md) | Реализованный HTTP-каркас и будущая граница хранения сообщений. |
+| Object Storage | [AGENTS.md](../../services/backend/object-storage-service/AGENTS.md) | Каркас, граница metadata/storage и отсутствующие пока адаптеры. |
+| WebSocket Gateway | [AGENTS.md](../../services/backend/websocket-gateway-service/AGENTS.md) | Каркас, ответственность realtime и будущие проверки соединений. |
+| API Gateway | [AGENTS.md](../../services/backend/api-gateway/AGENTS.md) | NGINX, доверенные proxy headers и smoke в CI; Python-разделы не применяются. |
 
 Сервисы — независимые Git-репозитории. Поэтому каждый файл содержит общие правила целиком и работает без родительского checkout; автоматического include у этих копий нет. Локальные пути и команды относительны корню соответствующего сервиса.
 

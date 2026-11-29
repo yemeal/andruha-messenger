@@ -338,7 +338,7 @@ andruha-object-storage-service
 - известную role.
 
 Не копируй verifier вручную с расхождениями. Перенеси проверенный паттерн из
-`services/identity-service/src/app/infrastructure/security/`, адаптируй
+`services/backend/identity-service/src/app/infrastructure/security/`, адаптируй
 audience и сохрани отдельные tests в каждом repository.
 
 ## 8. Cookie -> principal на HTTP и WebSocket

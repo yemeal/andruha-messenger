@@ -2,7 +2,7 @@ services:
   api-gateway:
     image: andruha/api-gateway:0.1.0
     build:
-      context: ./services/api-gateway
+      context: ./services/backend/api-gateway
       target: runtime
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
@@ -18,7 +18,7 @@ services:
   identity-service:
     image: andruha/identity-service:0.1.0
     build:
-      context: ./services/identity-service
+      context: ./services/backend/identity-service
       target: runtime
     environment:
       SERVICE_NAME: andruha-identity-service
@@ -76,7 +76,7 @@ services:
   identity-relay:
     image: andruha/identity-service:0.1.0
     build:
-      context: ./services/identity-service
+      context: ./services/backend/identity-service
       target: runtime
     command: ["python", "-m", "app.entrypoints.messaging.relay"]
     init: true
@@ -118,7 +118,7 @@ services:
   identity-registration-reconciler:
     image: andruha/identity-service:0.1.0
     build:
-      context: ./services/identity-service
+      context: ./services/backend/identity-service
       target: runtime
     command: ["python", "-m", "app.entrypoints.maintenance.registration_reconciler"]
     environment:
@@ -168,7 +168,7 @@ services:
   user-profile-service:
     image: andruha/user-profile-service:0.1.0
     build:
-      context: ./services/user-profile-service
+      context: ./services/backend/user-profile-service
       target: runtime
     environment:
       SERVICE_NAME: andruha-user-profile-service
@@ -220,7 +220,7 @@ services:
   messages-dialogues-service:
     image: andruha/messages-dialogues-service:0.1.0
     build:
-      context: ./services/messages-dialogues-service
+      context: ./services/backend/messages-dialogues-service
       target: runtime
     environment:
       SERVICE_NAME: andruha-messages-dialogues-service
@@ -262,7 +262,7 @@ services:
   websocket-gateway-service:
     image: andruha/websocket-gateway-service:0.1.0
     build:
-      context: ./services/websocket-gateway-service
+      context: ./services/backend/websocket-gateway-service
       target: runtime
     environment:
       SERVICE_NAME: andruha-websocket-gateway-service
@@ -287,7 +287,7 @@ services:
   object-storage-service:
     image: andruha/object-storage-service:0.1.0
     build:
-      context: ./services/object-storage-service
+      context: ./services/backend/object-storage-service
       target: runtime
     environment:
       SERVICE_NAME: andruha-object-storage-service
@@ -389,7 +389,7 @@ services:
   messages-migrate:
     image: andruha/messages-dialogues-service:0.1.0
     build:
-      context: ./services/messages-dialogues-service
+      context: ./services/backend/messages-dialogues-service
       target: runtime
     command: ["python", "-m", "app.entrypoints.migrations", "migrate"]
     environment:

@@ -183,7 +183,7 @@ gh auth status
 Пример для Identity:
 
 ```powershell
-Set-Location C:\Projects\Andruha\services\identity-service
+Set-Location C:\Projects\Andruha\services\backend\identity-service
 ```
 
 Все следующие команды выполняются из корня выбранного сервисного репозитория.
@@ -524,14 +524,14 @@ docker run --rm `
 ```
 
 Для истории submodule нужно монтировать весь superproject, а не только каталог
-сервиса: файл `services/<service>/.git` ссылается на `.git/modules` родителя.
+сервиса: файл `services/backend/<service>/.git` ссылается на `.git/modules` родителя.
 Например:
 
 ```powershell
 docker run --rm `
   -v "${PWD}:/repo" `
   ghcr.io/gitleaks/gitleaks:v8.30.1 `
-  git /repo/services/identity-service --redact --verbose
+  git /repo/services/backend/identity-service --redact --verbose
 ```
 
 В корне есть `.gitleaks.toml` с одним узким allowlist: одновременно должны
@@ -578,7 +578,7 @@ docker build `
 ### API Gateway
 
 ```powershell
-Set-Location C:\Projects\Andruha\services\api-gateway
+Set-Location C:\Projects\Andruha\services\backend\api-gateway
 
 docker build --target validation --tag andruha/api-gateway:validation .
 docker build --target runtime --tag andruha/api-gateway:ci .
@@ -904,7 +904,7 @@ Repository -> Settings -> Rules -> Rulesets -> New branch ruleset
 ### Python-сервис
 
 ```powershell
-Set-Location C:\Projects\Andruha\services\identity-service
+Set-Location C:\Projects\Andruha\services\backend\identity-service
 
 poetry check --lock
 poetry sync --with dev --no-root

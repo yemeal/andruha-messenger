@@ -58,7 +58,7 @@
 
 ### Уже реализовано
 
-`services/identity-service` содержит рабочую предметную и инфраструктурную
+`services/backend/identity-service` содержит рабочую предметную и инфраструктурную
 реализацию:
 
 - регистрацию пользователя;
@@ -76,16 +76,16 @@
 - transactional outbox и отдельный Kafka relay;
 - PostgreSQL migrations, readiness, metrics, unit, integration и E2E tests.
 
-`services/user-profile-service` содержит рабочие профили и настройки,
+`services/backend/user-profile-service` содержит рабочие профили и настройки,
 PostgreSQL/Valkey adapters, локальную JWT-проверку, optimistic concurrency и
 идемпотентный внутренний provisioning. Успешная регистрация Identity (`201`)
 означает, что Profile уже подтвердил создание профиля и настроек.
 
 ### Пока являются скелетонами
 
-- `services/messages-dialogues-service`;
-- `services/websocket-gateway-service`;
-- `services/object-storage-service`.
+- `services/backend/messages-dialogues-service`;
+- `services/backend/websocket-gateway-service`;
+- `services/backend/object-storage-service`.
 
 В них уже есть `create_app`, logging, request ID, health/readiness, Dockerfile,
 Poetry lock и CI. Бизнес-моделей, persistence adapters и контрактов пока нет.

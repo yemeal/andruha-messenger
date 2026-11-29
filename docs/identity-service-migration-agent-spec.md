@@ -51,7 +51,7 @@ The agent MUST treat PayFlow as read-only. It MUST NOT fix, format, commit, or o
 ### Implementation target
 
 - Superproject: `C:\Projects\Andruha`
-- Service repository: `C:\Projects\Andruha\services\identity-service`
+- Service repository: `C:\Projects\Andruha\services\backend\identity-service`
 - Inspected Identity revision: `6c8a56935a149caa16e87d7d44c0bc9adc1813ac`
 - Remote: `https://github.com/yemeal/andruha-identity-service.git`
 
@@ -193,7 +193,7 @@ The agent MAY modify the Identity service source, tests, dependency metadata, lo
 The agent MAY modify only these integration surfaces:
 
 - `docker-compose.yml` and `.env.example` for Identity PostgreSQL, Valkey, key files, port `8001`, and health wiring;
-- `services/api-gateway/nginx.conf` only if required to preserve the development-only token endpoint boundary;
+- `services/backend/api-gateway/nginx.conf` only if required to preserve the development-only token endpoint boundary;
 - `docs/README.md`, `docs/project-overview.md`, and the two Identity migration documents;
 - `contracts/README.md` only to record the implemented Identity HTTP contract location or generation command.
 
@@ -558,7 +558,7 @@ If the local Python/Poetry environment is still broken, run the same checks thro
 
 The implementation must update:
 
-- `services/identity-service/README.md` with ownership, endpoints, configuration, key management, migrations, idempotency semantics, health behavior, and local verification;
+- `services/backend/identity-service/README.md` with ownership, endpoints, configuration, key management, migrations, idempotency semantics, health behavior, and local verification;
 - `docs/identity-idempotency-architecture.md` with the required analysis;
 - `docs/project-overview.md` current-state paragraph to show Identity is implemented while `FUT-*` remains future work;
 - `docs/README.md` with links to this specification and the architecture report;
