@@ -6,7 +6,6 @@ from uuid import uuid7
 
 from identity import Suite
 
-
 ROOT = "/api/v1/dialogues"
 COMPACT = {"messageView": "tombstones-v1"}
 GROUPS = {"view": "groups-v1"}
@@ -76,9 +75,14 @@ def check(directory: Path):
                 sent = request("POST", path, a, json=body, params=view)
                 assert sent["message"] == expected
                 page = request(
-                    "GET", "/sync", reader, params=GROUPS | view | {"cursor": sync_cursor}
+                    "GET",
+                    "/sync",
+                    reader,
+                    params=GROUPS | view | {"cursor": sync_cursor},
                 )
-                snapshots = [item["message"] for item in page["items"] if item["message"]]
+                snapshots = [
+                    item["message"] for item in page["items"] if item["message"]
+                ]
                 assert snapshots and all(item == expected for item in snapshots)
         print("PASS legacy, opt-in, edit, delete and replay in Direct, Saved and Group")
 
@@ -91,7 +95,9 @@ def check(directory: Path):
         add_key = key()
         for _ in range(2):
             request("POST", members, b, headers=add_key, json={"userId": c_id})
-        rejoined = request("GET", "/sync", c, params=GROUPS | {"cursor": removed["cursor"]})
+        rejoined = request(
+            "GET", "/sync", c, params=GROUPS | {"cursor": removed["cursor"]}
+        )
         assert [(item["type"], item["dialogId"]) for item in rejoined["items"]] == [
             ("group.members_changed", group)
         ]

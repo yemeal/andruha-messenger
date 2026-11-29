@@ -18,7 +18,9 @@ def check(directory: Path) -> None:
     body = {"title": "Учебная группа", "initialMemberIds": members}
 
     def create(payload, key=headers):
-        return suite.request("POST", path, cookies=cookies[0], headers=key, json=payload)
+        return suite.request(
+            "POST", path, cookies=cookies[0], headers=key, json=payload
+        )
 
     first = suite.status(create(body), 200).json()
     assert first["dialogId"] == group_id and first["ownerId"] == owner
@@ -28,29 +30,35 @@ def check(directory: Path) -> None:
     suite.status(create(body | {"actorId": members[0]}), 422)
     suite.status(suite.request("POST", path, headers=headers, json=body), 401)
     suite.status(
-        create({"title": "Unknown", "initialMemberIds": [str(uuid7())]},
-               {"Idempotency-Key": str(uuid7())}),
+        create(
+            {"title": "Unknown", "initialMemberIds": [str(uuid7())]},
+            {"Idempotency-Key": str(uuid7())},
+        ),
         409,
     )
 
-    for session in cookies:
-        def read(resource, **params):
-            return suite.request("GET", "/api/v1/dialogues/" + resource,
-                                 cookies=session, params=params)
+    def read(session, resource, **params):
+        return suite.request(
+            "GET", "/api/v1/dialogues/" + resource, cookies=session, params=params
+        )
 
-        cards = suite.status(read("", view="groups-v1"), 200).json()["items"]
+    for session in cookies:
+        cards = suite.status(read(session, "", view="groups-v1"), 200).json()["items"]
         assert [card["dialogId"] for card in cards] == [group_id]
         assert set(cards[0]["participantIds"]) == {owner, *members}
-        assert suite.status(read(""), 200).json()["items"] == []
-        sync = suite.status(read("sync", view="groups-v1"), 200).json()
+        assert suite.status(read(session, ""), 200).json()["items"] == []
+        sync = suite.status(read(session, "sync", view="groups-v1"), 200).json()
         assert [(item["type"], item["dialogId"]) for item in sync["items"]] == [
             ("group.created", group_id)
         ]
-        assert suite.status(
-            read("sync", view="groups-v1", cursor=sync["cursor"]), 200
-        ).json()["items"] == []
-        suite.status(read("sync", cursor=sync["cursor"]), 400)
-        legacy = suite.status(read("sync"), 200).json()
+        assert (
+            suite.status(
+                read(session, "sync", view="groups-v1", cursor=sync["cursor"]), 200
+            ).json()["items"]
+            == []
+        )
+        suite.status(read(session, "sync", cursor=sync["cursor"]), 400)
+        legacy = suite.status(read(session, "sync"), 200).json()
         assert legacy["items"] == [] and not legacy["hasMore"]
     print("PASS group create, replay, registration, actor, cards and sync for A/B/C")
 
