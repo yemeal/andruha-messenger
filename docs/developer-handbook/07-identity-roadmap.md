@@ -23,7 +23,7 @@ Identity Service уже содержит базовые use cases регистр
 | Gateway auth handoff | downstream ожидает Bearer | явно конвертировать trusted cookie в internal Bearer | до интеграции сервисов |
 | Session management UI/API | нет | list devices, revoke one/all | post-MVP |
 
-«Текущее» в таблице основано на исходниках `services/identity-service` на момент подготовки руководства. Перед выполнением roadmap повторно проверьте код и migrations.
+«Текущее» в таблице основано на исходниках `services/backend/identity-service` на момент подготовки руководства. Перед выполнением roadmap повторно проверьте код и migrations.
 
 ## 7.2. Stage A — registration outbox
 

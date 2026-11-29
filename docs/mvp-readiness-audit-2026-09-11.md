@@ -106,9 +106,9 @@ NGINX routing, request ID, cookie-to-Bearer и WS upgrade подготовлен
 
 | ID | Приоритет | Наблюдение и влияние | Доказательство |
 |---|---|---|---|
-| F01 | P0 | Profile не стартует в чистом окружении без DB settings, которых нет в его Compose environment | `docker-compose.yml:78`; `services/user-profile-service/src/app/core/settings/postgres.py:141`; воспроизведён `ValidationError` при `create_app()` без локального .env |
-| F02 | P0 | После исправления DB остаются неподключённые JWT keys; authenticated read возвращает 503 при отсутствии verifier | `services/user-profile-service/src/app/entrypoints/http/main.py:31`; `security/settings.py:18`; `dependencies.py` |
-| F03 | P0 | Регистрация не приводит к профилю: consumer отсутствует; topic в реализации расходится с контрактом | `services/identity-service/src/app/core/settings/kafka.py:9`; `contracts/README.md:25`; состав Profile entrypoints |
+| F01 | P0 | Profile не стартует в чистом окружении без DB settings, которых нет в его Compose environment | `docker-compose.yml:78`; `services/backend/user-profile-service/src/app/core/settings/postgres.py:141`; воспроизведён `ValidationError` при `create_app()` без локального .env |
+| F02 | P0 | После исправления DB остаются неподключённые JWT keys; authenticated read возвращает 503 при отсутствии verifier | `services/backend/user-profile-service/src/app/entrypoints/http/main.py:31`; `security/settings.py:18`; `dependencies.py` |
+| F03 | P0 | Регистрация не приводит к профилю: consumer отсутствует; topic в реализации расходится с контрактом | `services/backend/identity-service/src/app/core/settings/kafka.py:9`; `contracts/README.md:25`; состав Profile entrypoints |
 | F04 | P0 | Основные изменения Profile недоступны через HTTP | В router есть только три read routes; интеграционный прогон: PATCH 405, отсутствующие routes 404/ошибки маршрутизации |
 | F05 | P0 | Нет ядра сообщений, durable sync и realtime | В трёх соответствующих main.py подключается только health router; бизнес-пакеты пустые |
 | F06 | P1 | Длительный Kafka outage может оставить регистрацию в quarantine после recovery | `outbox_relay.py:238`; redrive найден лишь как port/repository method; DI observer не подключён |

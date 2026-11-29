@@ -90,7 +90,7 @@ Remote CI не запускался.
 сохранением прежних fault-injection assertions и async пагинацией.
 
 [DB reference](../database-interactions.md),
-[подробности Cassandra](../../services/messages-dialogues-service/docs/database-interactions.md),
+[подробности Cassandra](../../services/backend/messages-dialogues-service/docs/database-interactions.md),
 [evidence](../verification/andruha-async-cassandra-2026-11-17.json).
 
 ## Direct/Saved текст через HTTP — 2026-11-18

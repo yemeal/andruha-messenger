@@ -47,12 +47,12 @@ WS Gateway, Object Storage/MinIO и Gateway. Сетевая доставка н�
 - [Последний Direct/Saved evidence](verification/messages-direct-text-2026-11-18.json).
 - [HTTP-контракт](contracts/messages-http-v1.md),
   [Kafka-контракты](../contracts/README.md), schemas/examples в `contracts/`.
-- [Messages CONTEXT](../services/messages-dialogues-service/CONTEXT.md),
-  [application map](../services/messages-dialogues-service/src/app/application/README.md).
-- [ADR-0001](../services/messages-dialogues-service/docs/adr/0001-conditional-group-command-writes.md),
-  [ADR-0002](../services/messages-dialogues-service/docs/adr/0002-cassandra-canonical-command-journal.md).
+- [Messages CONTEXT](../services/backend/messages-dialogues-service/CONTEXT.md),
+  [application map](../services/backend/messages-dialogues-service/src/app/application/README.md).
+- [ADR-0001](../services/backend/messages-dialogues-service/docs/adr/0001-conditional-group-command-writes.md),
+  [ADR-0002](../services/backend/messages-dialogues-service/docs/adr/0002-cassandra-canonical-command-journal.md).
 - [Системная карта БД](database-interactions.md),
-  [Cassandra runbook](../services/messages-dialogues-service/docs/database-interactions.md),
+  [Cassandra runbook](../services/backend/messages-dialogues-service/docs/database-interactions.md),
   [окружение](codex-environment.md).
 
 Для текущего статуса сопоставь код, progress и evidence. Считай исходный audit
@@ -65,21 +65,21 @@ WS Gateway, Object Storage/MinIO и Gateway. Сетевая доставка н�
 
 | Граница | Существующая реализация |
 |---|---|
-| Групповые сценарии | `services/messages-dialogues-service/src/app/application/commands/groups/`: create_group, add_member, remove_member, leave_group, rename, transfer_ownership, change_avatar, remove_avatar, send_message, edit_message, advance_receipt |
-| Group persistence contracts | `services/messages-dialogues-service/src/app/application/ports/persistence/repositories/group_commands.py` и `models.py` в родительском persistence package |
-| Реальный group adapter | Создание и изменение состава в `services/messages-dialogues-service/src/app/infrastructure/persistence/cassandra/group_commands.py` |
-| Direct/Saved persistence | `services/messages-dialogues-service/src/app/infrastructure/persistence/cassandra/messages.py`, `dialogues.py`, `views.py`, `work.py`, `outbox.py`, `records.py` |
+| Групповые сценарии | `services/backend/messages-dialogues-service/src/app/application/commands/groups/`: create_group, add_member, remove_member, leave_group, rename, transfer_ownership, change_avatar, remove_avatar, send_message, edit_message, advance_receipt |
+| Group persistence contracts | `services/backend/messages-dialogues-service/src/app/application/ports/persistence/repositories/group_commands.py` и `models.py` в родительском persistence package |
+| Реальный group adapter | Создание и изменение состава в `services/backend/messages-dialogues-service/src/app/infrastructure/persistence/cassandra/group_commands.py` |
+| Direct/Saved persistence | `services/backend/messages-dialogues-service/src/app/infrastructure/persistence/cassandra/messages.py`, `dialogues.py`, `views.py`, `work.py`, `outbox.py`, `records.py` |
 | Schema и async CQL | Тот же Cassandra package: `schema/V001__canonical_groups.cql` … `V004__message_projections.cql`, `async_session.py`, `statements.py`, `migrations.py` |
-| Composition и HTTP | `services/messages-dialogues-service/src/app/infrastructure/bootstrap/messaging.py`, `src/app/entrypoints/http/main.py`, `routers/dialogues.py`, `errors.py` |
-| Read layer | `services/messages-dialogues-service/src/app/application/queries/messages.py`, `dto/reading.py`, `ports/reading.py` |
-| Security / events | `services/messages-dialogues-service/src/app/infrastructure/security/`, `src/app/application/events/`, `src/app/application/ports/dto/outbox.py` |
-| WS | Каркас в `services/websocket-gateway-service/src/app/entrypoints/websocket/`, `entrypoints/messaging/`, `entrypoints/http/main.py` |
-| Медиа | `services/object-storage-service/src/app/`: skeleton, business API и metadata schema отсутствуют |
-| Edge | `services/api-gateway/nginx.conf` и `proxy-common.conf`. Gateway переводит access cookie в Authorization. JWT проверяет upstream. |
-| Пример Kafka publisher | `services/identity-service/src/app/infrastructure/messaging/kafka_publisher.py`; изучить ACK/error semantics перед переиспользованием подхода |
-| Replay protection | `services/identity-service/src/app/infrastructure/security/replay_result_protector.py` и `services/user-profile-service/src/app/infrastructure/idempotency/security/stored_result_protector.py` |
-| Пакетное чтение профилей | `services/user-profile-service/src/app/entrypoints/http/routers/profiles.py` и `src/app/application/queries/profiles/get_batch/handler.py` в Profile |
-| Проверки | `services/messages-dialogues-service/tests/integration/cassandra/`, `tests/unit/application/groups/`, `contracts/integration/test_messages_factory.py`, `scripts/e2e/run_messages.py`, `scripts/verification/run_messages_checks.py` |
+| Composition и HTTP | `services/backend/messages-dialogues-service/src/app/infrastructure/bootstrap/messaging.py`, `src/app/entrypoints/http/main.py`, `routers/dialogues.py`, `errors.py` |
+| Read layer | `services/backend/messages-dialogues-service/src/app/application/queries/messages.py`, `dto/reading.py`, `ports/reading.py` |
+| Security / events | `services/backend/messages-dialogues-service/src/app/infrastructure/security/`, `src/app/application/events/`, `src/app/application/ports/dto/outbox.py` |
+| WS | Каркас в `services/backend/websocket-gateway-service/src/app/entrypoints/websocket/`, `entrypoints/messaging/`, `entrypoints/http/main.py` |
+| Медиа | `services/backend/object-storage-service/src/app/`: skeleton, business API и metadata schema отсутствуют |
+| Edge | `services/backend/api-gateway/nginx.conf` и `proxy-common.conf`. Gateway переводит access cookie в Authorization. JWT проверяет upstream. |
+| Пример Kafka publisher | `services/backend/identity-service/src/app/infrastructure/messaging/kafka_publisher.py`; изучить ACK/error semantics перед переиспользованием подхода |
+| Replay protection | `services/backend/identity-service/src/app/infrastructure/security/replay_result_protector.py` и `services/backend/user-profile-service/src/app/infrastructure/idempotency/security/stored_result_protector.py` |
+| Пакетное чтение профилей | `services/backend/user-profile-service/src/app/entrypoints/http/routers/profiles.py` и `src/app/application/queries/profiles/get_batch/handler.py` в Profile |
+| Проверки | `services/backend/messages-dialogues-service/tests/integration/cassandra/`, `tests/unit/application/groups/`, `contracts/integration/test_messages_factory.py`, `scripts/e2e/run_messages.py`, `scripts/verification/run_messages_checks.py` |
 
 ### 3.3. Уже выполнено и требует регрессии
 
@@ -706,7 +706,7 @@ checks, которым нужны зависимости, используй loc
 
 ```powershell
 rtk proxy git status --short --branch
-rtk proxy git -C services/messages-dialogues-service status --short --branch
+rtk proxy git -C services/backend/messages-dialogues-service status --short --branch
 rtk proxy python scripts/codex-service.py messages-dialogues-service check-tools
 rtk proxy python scripts/codex-service.py messages-dialogues-service unit
 rtk proxy python scripts/codex-service.py messages-dialogues-service lint
@@ -722,18 +722,18 @@ rtk proxy docker compose -f docker-compose.yml config --quiet
 ```
 
 Проверки общих схем и сериализации EventFactory выполняются из
-`C:/Projects/Andruha/services/messages-dialogues-service`.
+`C:/Projects/Andruha/services/backend/messages-dialogues-service`.
 
 ```powershell
-rtk proxy uv run python -m unittest discover -s ../../contracts/tests -v
-rtk proxy uv run pytest -c pyproject.toml ../../contracts/integration -q
+rtk proxy uv run python -m unittest discover -s ../../../contracts/tests -v
+rtk proxy uv run pytest -c pyproject.toml ../../../contracts/integration -q
 ```
 
 Сетевой регрессионный тест Direct/Saved из
-`C:/Projects/Andruha/services/identity-service`.
+`C:/Projects/Andruha/services/backend/identity-service`.
 
 ```powershell
-rtk proxy uv run python ../../scripts/e2e/run_messages.py
+rtk proxy uv run python ../../../scripts/e2e/run_messages.py
 ```
 
 Для M1 и следующих этапов расширь или добавь проверку на этой границе с учётом
@@ -746,7 +746,7 @@ quality gates из актуального CI затронутых репозит
 format, ty, lock, unit/real integration, branch coverage по `COVERAGE_MIN` и
 аудит runtime dependencies. Для изменений Gateway проверь `nginx -t` при сборке
 образа и запусти сетевой smoke маршрутов. Для миграций Messages запускай
-`services/messages-dialogues-service/scripts/smoke_cassandra.py` с аргументом
+`services/backend/messages-dialogues-service/scripts/smoke_cassandra.py` с аргументом
 `--image` для проверяемого образа. Скрипт исходно ожидает V001–V004. Обновление
 ожиданий под новую миграцию подчиняется правилам изменения существующих проверок.
 

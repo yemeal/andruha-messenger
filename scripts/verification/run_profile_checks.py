@@ -74,7 +74,7 @@ def main() -> int:
         if sys.argv[1:]:
             return subprocess.run(
                 ["uv", "run", "pytest", *sys.argv[1:]],
-                cwd=ROOT / "services/user-profile-service",
+                cwd=ROOT / "services/backend/user-profile-service",
                 env=environment,
             ).returncode
         return subprocess.run(

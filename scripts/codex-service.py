@@ -22,7 +22,7 @@ def main():
         "action", choices=("setup", "check-tools", "lint", "unit", "integration")
     )
     args = parser.parse_args()
-    service = Path(__file__).resolve().parents[1] / "services" / args.service
+    service = Path(__file__).resolve().parents[1] / "services" / "backend" / args.service
     if not (service / "pyproject.toml").is_file():
         parser.error(f"Missing service pyproject.toml: {service}")
     uv = shutil.which("uv")
