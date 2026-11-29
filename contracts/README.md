@@ -45,6 +45,7 @@
 * Поле **`targetUserId`** в `payload` однозначно указывает адресата события в реальном времени и служит **ключом партиции Kafka**:
   * В `message.persisted.v1` $\to$ `targetUserId` = ID отправителя сообщения (подтверждение отправки).
   * В `message.created.v1` $\to$ `targetUserId` = ID получателя (новое входящее сообщение).
+  * В `message.edited.v1` и `message.deleted.v1` `targetUserId` определяет адресата изменения. Payload содержит `dialogId`, `messageId`, `position`, `version` и `isDeleted`. Текущий снимок доступен по авторизованному HTTP-запросу или в sync.
   * В `message.rejected.v1` $\to$ `targetUserId` = ID отправителя (уведомление об ошибке).
   * В `receipt.watermark_advanced.v1` $\to$ `targetUserId` = ID автора исходных сообщений (уведомление о прочтении/доставке).
 * Партиционирование по `targetUserId` гарантирует строгий порядок доставки событий конкретному пользователю.

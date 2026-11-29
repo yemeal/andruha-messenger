@@ -232,6 +232,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MUTE_LOGGERS: ${MUTE_LOGGERS:-uvicorn.access}
       MESSAGING_ENABLED: "true"
+      MESSAGING_MESSAGE_DELETE_ENABLED: ${MESSAGING_MESSAGE_DELETE_ENABLED:-false}
       MESSAGING_IDENTITY_URL: http://identity-service:8001
       MESSAGING_IDENTITY_SERVICE_TOKEN: ${IDENTITY_INTERNAL_API_TOKEN:-identity-internal-local-only}
       MESSAGING_CURSOR_KEY_FILE: /run/secrets/messages_cursor_key

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:andruha:contracts:messaging:definitions:message-change:v1",
+  "title": "Versioned message change",
+  "type": "object",
+  "required": [
+    "targetUserId",
+    "dialogId",
+    "messageId",
+    "position",
+    "version",
+    "isDeleted"
+  ],
+  "properties": {
+    "targetUserId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "dialogId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "messageId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 2
+    },
+    "isDeleted": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}
