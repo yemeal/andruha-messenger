@@ -1,0 +1,16 @@
+{
+  "eventId": "1c323238-a8e4-50f7-aca4-082ce873a391",
+  "eventType": "receipt.watermark_advanced.v2",
+  "schemaVersion": 2,
+  "occurredAt": "2026-11-29T08:00:00Z",
+  "producer": "andruha-messages-dialogues-service",
+  "correlationId": "0196edd2-2691-76ab-a4cb-042ba0e6a795",
+  "payload": {
+    "targetUserId": "0196edd2-2691-76ab-a4cb-042ba0e6a796",
+    "dialogId": "0196edd2-2691-76ab-a4cb-042ba0e6a797",
+    "readerId": "0196edd2-2691-76ab-a4cb-042ba0e6a798",
+    "statusVersion": 3,
+    "deliveredThrough": {"messageId": "0196edd2-2691-76ab-a4cb-042ba0e6a799", "position": 2},
+    "readThrough": {"messageId": "0196edd2-2691-76ab-a4cb-042ba0e6a79a", "position": 1}
+  }
+}

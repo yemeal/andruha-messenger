@@ -1,0 +1,16 @@
+{
+  "image": "andruha/messages-dialogues-service:messages-e2e-ceff87b560",
+  "image_id": "sha256:9e5c49647b84bf5c1177b5ce3c0f682146052e558013b89b72aed976b91b93c6",
+  "passed": 8,
+  "checks": [
+    "read-only status before migration",
+    "async upgrade",
+    "applied status",
+    "async history",
+    "async schema inspection",
+    "async downgrade",
+    "remigrate",
+    "full explicit downgrade"
+  ],
+  "cleanup_complete": true
+}

@@ -29,6 +29,7 @@
 | [`message.created.v1`](file:///c:/Projects/Andruha/contracts/messaging/events/message-created.v1.schema.json) | `messaging.events.v1`<br>`targetUserId` (получатель) | Messages worker $\to$ WS dispatcher | **Событие**. Доставляет собеседнику канонический снимок сообщения и вложений в реальном времени. |
 | [`message.rejected.v1`](file:///c:/Projects/Andruha/contracts/messaging/events/message-rejected.v1.schema.json) | `messaging.events.v1`<br>`targetUserId` (отправитель) | Messages worker $\to$ WS dispatcher | **Событие**. Сообщает автору о постоянном бизнес-отказе (например, нет прав на диалог). Инфраструктурные сбои сюда не попадают. |
 | [`receipt.watermark_advanced.v1`](file:///c:/Projects/Andruha/contracts/messaging/events/receipt-watermark-advanced.v1.schema.json) | `messaging.events.v1`<br>`targetUserId` (отправитель) | Messages worker $\to$ WS dispatcher | **Событие**. Сообщает автору исходных сообщений новый watermark доставки/прочтения и монотонный `statusVersion` для обновления UI. |
+| [`receipt.watermark_advanced.v2`](messaging/events/receipt-watermark-advanced.v2.schema.json) | `messaging.events.v1`<br>`targetUserId` (автор) | Messages worker $\to$ WS dispatcher | **Событие Group**. Несёт `readerId`, обе границы и `statusVersion` в пределах `(dialogId, readerId)`. |
 | [`dlq-envelope.v1`](file:///c:/Projects/Andruha/contracts/envelope/dlq-envelope.v1.schema.json) | `<topic>.dlq`<br>исходный ключ | Любой consumer $\to$ Оператор / Redrive | **Универсальный DLQ Envelope**. Изолирует поврежденную или неподдерживаемую запись из любого топика, сохраняя сырые исходные байты (`originalValueBase64`) отдельно от диагностических метаданных. |
 
 ---
@@ -45,8 +46,10 @@
 * Поле **`targetUserId`** в `payload` однозначно указывает адресата события в реальном времени и служит **ключом партиции Kafka**:
   * В `message.persisted.v1` $\to$ `targetUserId` = ID отправителя сообщения (подтверждение отправки).
   * В `message.created.v1` $\to$ `targetUserId` = ID получателя (новое входящее сообщение).
+  * В `message.edited.v1` и `message.deleted.v1` `targetUserId` определяет адресата изменения. Payload содержит `dialogId`, `messageId`, `position`, `version` и `isDeleted`. Текущий снимок доступен по авторизованному HTTP-запросу или в sync.
   * В `message.rejected.v1` $\to$ `targetUserId` = ID отправителя (уведомление об ошибке).
   * В `receipt.watermark_advanced.v1` $\to$ `targetUserId` = ID автора исходных сообщений (уведомление о прочтении/доставке).
+  * В `receipt.watermark_advanced.v2` отдельное событие с устойчивым `eventId` сохраняется для каждого затронутого автора. Для обновления применяйте более высокий `statusVersion` того же читателя и диалога.
 * Партиционирование по `targetUserId` гарантирует строгий порядок доставки событий конкретному пользователю.
 
 ---

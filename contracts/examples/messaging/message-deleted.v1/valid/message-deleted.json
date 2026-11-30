@@ -1,0 +1,16 @@
+{
+  "eventId": "019c4000-0000-7000-8000-000000000002",
+  "eventType": "message.deleted.v1",
+  "schemaVersion": 1,
+  "occurredAt": "2026-11-28T00:00:00Z",
+  "producer": "andruha-messages-dialogues-service",
+  "correlationId": "019c4000-0000-7000-8000-000000000012",
+  "payload": {
+    "targetUserId": "019c4000-0000-7000-8000-000000000004",
+    "dialogId": "019c4000-0000-7000-8000-000000000006",
+    "messageId": "019c4000-0000-7000-8000-000000000005",
+    "position": 5,
+    "version": 3,
+    "isDeleted": true
+  }
+}

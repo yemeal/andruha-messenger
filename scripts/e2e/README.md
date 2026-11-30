@@ -64,4 +64,35 @@ business reads during the outage, 200 liveness and successful reconnect/replay.
 `cleanup.json` records removal of only the generated project's resources.
 `--keep` preserves that project. The private Compose/manifest, key files and
 raw service logs stay in the temporary directory and are not public evidence.
-No Kafka publication, WebSocket delivery, group messages or media are claimed.
+No Kafka publication, WebSocket delivery or media are claimed.
+
+## Проверка M2 через Gateway
+
+Из каталога `services/backend/identity-service`:
+
+```powershell
+uv run --locked python ../../../scripts/e2e/run_messages.py --m2
+```
+
+Runner создаёт отдельный Compose-проект с Gateway, Identity, Profile, Messages
+и Cassandra. Режим `--m2` включает DELETE в этом стенде. После базового сценария
+три тестовых аккаунта проверяют edit, delete и старый sync-курсор в Direct,
+Saved и Group, включая обычный ответ v1 и выбор `messageView=tombstones-v1`.
+Итоги сохраняются в `messages-results.json`. По умолчанию runner удаляет
+контейнеры и тома своего проекта.
+
+## Проверка М3 через Gateway
+
+Из каталога `services/backend/identity-service` запустите изолированный стенд и
+скопируйте выведенный путь `Messages E2E artifacts`.
+
+```powershell
+rtk proxy uv run --locked python ../../../scripts/e2e/run_messages.py --keep
+$m3Artifacts = '<путь Messages E2E artifacts>'
+rtk proxy uv run --locked python ../../../scripts/e2e/check_messages_m3.py $m3Artifacts
+rtk proxy docker compose -f (Join-Path $m3Artifacts 'compose.json') down --volumes
+```
+
+Сценарий регистрирует трёх пользователей через Gateway. Он проверяет Direct ACK,
+групповой ACK для сообщений двух авторов, статус истории, повтор после
+перезапуска, страницы readers и ограничение доступа после исключения.

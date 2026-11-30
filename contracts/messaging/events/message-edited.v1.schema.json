@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:andruha:contracts:messaging:message-edited:v1",
+  "title": "message.edited.v1",
+  "description": "Identifies a versioned message change without carrying private message content.",
+  "allOf": [
+    {
+      "$ref": "urn:andruha:contracts:envelope:event-envelope:v1"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "const": "message.edited.v1"
+        },
+        "schemaVersion": {
+          "const": 1
+        },
+        "producer": {
+          "const": "andruha-messages-dialogues-service"
+        },
+        "payload": {
+          "$ref": "urn:andruha:contracts:messaging:definitions:message-change:v1",
+          "properties": {
+            "isDeleted": {
+              "const": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

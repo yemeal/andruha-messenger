@@ -10,7 +10,7 @@ from environment import ROOT, prepare
 from identity import Suite
 
 
-def run(*, keep=False):
+def run(*, keep=False, m2=False):
     directory = prepare()
     print(f"Messages E2E artifacts: {directory}", flush=True)
     compose_path = directory / "compose.json"
@@ -65,6 +65,8 @@ def run(*, keep=False):
                     "JWT_CLOCK_SKEW_SECONDS": "0",
                 }
             )
+            if m2:
+                service["environment"]["MESSAGING_MESSAGE_DELETE_ENABLED"] = "true"
             service["volumes"] = [
                 f"{(directory / 'public.pem').as_posix()}:/run/configs/identity_jwt_public_key:ro",
                 f"{(directory / 'cursor.key').as_posix()}:/run/secrets/messages_cursor_key:ro",
@@ -322,6 +324,12 @@ def run(*, keep=False):
         )
         assert suite.status(request("POST", path, json=send), 200).json() == first
         check("Cassandra outage gives 503 and recovers without losing accepted text")
+        if m2:
+            from check_messages_m2 import check_message_changes
+
+            check_message_changes(suite)
+            check("M2 edit, delete and late replay in Direct, Saved and Group")
+
         image_id = subprocess.check_output(
             [
                 "docker",
@@ -362,5 +370,6 @@ def run(*, keep=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--m2", action="store_true")
     args = parser.parse_args()
-    raise SystemExit(run(keep=args.keep))
+    raise SystemExit(run(keep=args.keep, m2=args.m2))
