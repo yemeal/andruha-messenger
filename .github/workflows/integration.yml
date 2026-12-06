@@ -137,6 +137,7 @@ jobs:
           done <<< "${SEMGREP_RULES}"
 
           mapfile -t targets <<< "${SAST_TARGETS}"
+          # Rust unit test modules live under src/ alongside production modules.
           docker run --rm --pull always --network none \
             --volume "${GITHUB_WORKSPACE}:/src:ro" \
             --volume "${GITHUB_WORKSPACE}/.semgrep-rules:/rules:ro" \
@@ -145,6 +146,7 @@ jobs:
             "${SEMGREP_IMAGE}" semgrep scan "${rule_args[@]}" \
             --metrics off --disable-version-check --no-git-ignore \
             --exclude tests --exclude scripts --exclude .venv \
+            --exclude 'services/backend/websocket-gateway-service/src/**/tests.rs' \
             --json --output /reports/semgrep.json --sarif-output /reports/semgrep.sarif \
             "${targets[@]}"
         id: sast-scan
@@ -282,16 +284,18 @@ jobs:
           persist-credentials: false
       - name: Generate disposable CI secrets
         run: |
-          mkdir -p .secrets/identity
+          mkdir -p .secrets/identity .secrets/messages
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
             -out .secrets/identity/jwt-private.pem
           openssl rsa -pubout -in .secrets/identity/jwt-private.pem \
             -out .secrets/identity/jwt-public.pem
           openssl rand -out .secrets/identity/replay-v1.key 32
+          openssl rand -out .secrets/messages/cursor.key 32
           chmod 0644 \
             .secrets/identity/jwt-private.pem \
             .secrets/identity/jwt-public.pem \
-            .secrets/identity/replay-v1.key
+            .secrets/identity/replay-v1.key \
+            .secrets/messages/cursor.key
       - name: Validate Compose model
         run: docker compose config --quiet
       - name: Download built image
@@ -332,7 +336,8 @@ jobs:
 
   messaging-m4:
     name: Messaging M4 E2E
-    runs-on: ubuntu-latest
+    # Playwright 1.59.1 supports Chromium on Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: compose-build
     steps:
