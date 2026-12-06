@@ -22,6 +22,7 @@ EXAMPLE_SCHEMAS = {
     "messaging/message-created.v1": "messaging/events/message-created.v1.schema.json",
     "messaging/message-edited.v1": "messaging/events/message-edited.v1.schema.json",
     "messaging/message-deleted.v1": "messaging/events/message-deleted.v1.schema.json",
+    "messaging/group-lifecycle.v1": "messaging/events/group-lifecycle.v1.schema.json",
     "messaging/message-rejected.v1": "messaging/events/message-rejected.v1.schema.json",
     "messaging/receipt-watermark-advanced.v1": (
         "messaging/events/receipt-watermark-advanced.v1.schema.json"

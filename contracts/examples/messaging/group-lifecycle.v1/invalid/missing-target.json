@@ -1,0 +1,13 @@
+{
+  "eventId": "32bcc0e6-266e-5a47-a453-379e6e5bb6e6",
+  "eventType": "group.lifecycle.v1",
+  "schemaVersion": 1,
+  "occurredAt": "2026-12-06T06:10:00Z",
+  "producer": "andruha-messages-dialogues-service",
+  "correlationId": "01900000-0000-7000-8000-000000000001",
+  "payload": {
+    "dialogId": "01900000-0000-7000-8000-000000000002",
+    "groupVersion": 2,
+    "changeType": "group.member_removed"
+  }
+}

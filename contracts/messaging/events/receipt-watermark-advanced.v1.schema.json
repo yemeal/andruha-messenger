@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:andruha:contracts:messaging:receipt-watermark-advanced:v1",
   "title": "receipt.watermark_advanced.v1",
-  "description": "Notifies the original sender that a recipient delivery or read watermark advanced monotonically.",
+  "description": "Notifies a Direct message author to continue HTTP sync with receiptView=watermarks-v1. The sync entry with the same eventId carries the complete receipt snapshot for version comparison.",
   "allOf": [
     {
       "$ref": "urn:andruha:contracts:envelope:event-envelope:v1"
