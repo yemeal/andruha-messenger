@@ -100,5 +100,30 @@ Vite направляет `/api` и `/ws` в Gateway на `http://127.0.0.1:8080
 
 Откройте [README нужного сервиса](README.md#сервисы), чтобы узнать его команды установки, миграций, запуска и тестов. Корневой Compose публикует только порт Gateway. При запуске сервиса на хосте используйте адреса зависимостей, доступные с хоста, и настройки из README этого сервиса.
 
+### Сборка и запуск без Compose
+
+Соберите образ из каталога сервиса командой `docker buildx bake` с локальным тегом из [README сервиса](README.md#сервисы). Чтобы вызвать `docker build` напрямую, передайте ему параметры Bake из PowerShell.
+
+```powershell
+$bake = docker buildx bake -f compose.build.yml --print | ConvertFrom-Json
+$service = $bake.group.default.targets[0]
+$config = $bake.target.$service
+$dockerArgs = @('--target', $config.target, '--tag', "andruha/${service}:local")
+foreach ($context in $config.contexts.PSObject.Properties) {
+    $dockerArgs += '--build-context', "$($context.Name)=$($context.Value)"
+}
+foreach ($arg in $config.args.PSObject.Properties) {
+    $dockerArgs += '--build-arg', "$($arg.Name)=$($arg.Value)"
+}
+if ($config.'no-cache-filter') {
+    $dockerArgs += '--no-cache-filter', ($config.'no-cache-filter' -join ',')
+}
+docker build @dockerArgs $config.context
+```
+
+Для запуска через `docker run` возьмите команду из README сервиса. Если сервису нужна база или Valkey, создайте сеть `docker network create andruha-local` и подключите к ней контейнеры с именами из `.env`. Передайте настройки и ключи через окружение и монтирование файлов.
+
+Чтобы принудительно обновить системные пакеты при сборке общего стека, выполните `docker compose build --no-cache`.
+
 - [Локальные проверки и диагностика CI](ci-cd-runbook.md)
 - [Изолированные сквозные сценарии](../scripts/e2e/README.md)

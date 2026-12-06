@@ -42,7 +42,7 @@ uv run --locked pytest tests/unit -q
 Локальное воспроизведение для Identity из корня его сервиса при установленном Trivy:
 
 ```bash
-docker build --target runtime -t andruha/identity-service:local .
+docker buildx bake -f compose.build.yml --load --set identity-service.tags=andruha/identity-service:local identity-service
 trivy image --image-src docker --scanners vuln,secret --pkg-types os,library --format json --output trivy-image.json andruha/identity-service:local
 trivy image --image-src docker --scanners vuln --pkg-types os,library --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 andruha/identity-service:local
 ```

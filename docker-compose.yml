@@ -6,12 +6,39 @@ x-messages-runtime: &messages-runtime
   build:
     context: ./services/backend/messages-dialogues-service
 
+x-python-http-health-test: &python-http-health-test
+  - CMD
+  - python
+  - -c
+  - >-
+    import os, urllib.request;
+    url = f"http://127.0.0.1:{os.environ['PORT']}/health/ready";
+    urllib.request.urlopen(url, timeout=2).read()
+
+x-identity-runtime: &identity-runtime
+  image: andruha/identity-service:0.1.0
+  extends:
+    file: ./services/backend/identity-service/compose.build.yml
+    service: identity-service
+  build:
+    context: ./services/backend/identity-service
+
+x-websocket-runtime: &websocket-runtime
+  image: andruha/websocket-gateway-service:0.1.0
+  extends:
+    file: ./services/backend/websocket-gateway-service/compose.build.yml
+    service: websocket-gateway-service
+  build:
+    context: ./services/backend/websocket-gateway-service
+
 services:
   api-gateway:
     image: andruha/api-gateway:0.1.0
+    extends:
+      file: ./services/backend/api-gateway/compose.build.yml
+      service: api-gateway
     build:
       context: ./services/backend/api-gateway
-      target: runtime
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
     healthcheck:
@@ -24,10 +51,7 @@ services:
       - andruha
 
   identity-service:
-    image: andruha/identity-service:0.1.0
-    build:
-      context: ./services/backend/identity-service
-      target: runtime
+    <<: *identity-runtime
     environment:
       SERVICE_NAME: andruha-identity-service
       APP_VERSION: ${APP_VERSION:-0.1.0}
@@ -68,7 +92,7 @@ services:
       - source: identity_jwt_public_key
         target: /run/configs/identity_jwt_public_key
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready', timeout=2).read()"]
+      test: *python-http-health-test
       interval: 10s
       timeout: 3s
       retries: 5
@@ -82,10 +106,7 @@ services:
       - andruha
 
   identity-relay:
-    image: andruha/identity-service:0.1.0
-    build:
-      context: ./services/backend/identity-service
-      target: runtime
+    <<: *identity-runtime
     command: ["python", "-m", "app.entrypoints.messaging.relay"]
     init: true
     restart: unless-stopped
@@ -124,10 +145,7 @@ services:
       - andruha
 
   identity-registration-reconciler:
-    image: andruha/identity-service:0.1.0
-    build:
-      context: ./services/backend/identity-service
-      target: runtime
+    <<: *identity-runtime
     command: ["python", "-m", "app.entrypoints.maintenance.registration_reconciler"]
     environment:
       SERVICE_NAME: andruha-identity-registration-reconciler
@@ -175,15 +193,18 @@ services:
 
   user-profile-service:
     image: andruha/user-profile-service:0.1.0
+    extends:
+      file: ./services/backend/user-profile-service/compose.build.yml
+      service: user-profile-service
     build:
       context: ./services/backend/user-profile-service
-      target: runtime
     environment:
       SERVICE_NAME: andruha-user-profile-service
       APP_VERSION: ${APP_VERSION:-0.1.0}
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
       HOST: 0.0.0.0
       PORT: "8002"
+      RUN_MIGRATIONS: "true"
       DEV_LOGS: ${DEV_LOGS:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MUTE_LOGGERS: ${MUTE_LOGGERS:-uvicorn.access}
@@ -199,20 +220,13 @@ services:
       JWT_ISSUER: andruha-identity-service
       JWT_AUDIENCE: andruha-user-profile-service
       INTERNAL_API_TOKEN: ${PROFILE_PROVISIONING_TOKEN:-profile-provisioning-local-only}
-    command:
-      - sh
-      - -c
-      - >-
-        alembic upgrade head &&
-        exec uvicorn --factory app.entrypoints.http.main:create_app
-        --host 0.0.0.0 --port 8002
     expose:
       - "8002"
     configs:
       - source: identity_jwt_public_key
         target: /run/configs/identity_jwt_public_key
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health/ready', timeout=2).read()"]
+      test: *python-http-health-test
       interval: 10s
       timeout: 3s
       retries: 5
@@ -259,14 +273,7 @@ services:
     expose:
       - *messages-http-port
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - >-
-          import os, urllib.request;
-          url = f"http://127.0.0.1:{os.environ['PORT']}/health/ready";
-          urllib.request.urlopen(url, timeout=2).read()
+      test: *python-http-health-test
       interval: 10s
       timeout: 3s
       retries: 5
@@ -320,10 +327,7 @@ services:
       test: ["CMD", "python", "-m", "app.entrypoints.messaging.health", "consumer"]
 
   websocket-gateway-service:
-    image: andruha/websocket-gateway-service:0.1.0
-    build:
-      context: ./services/backend/websocket-gateway-service
-      target: runtime
+    <<: *websocket-runtime
     environment:
       SERVICE_NAME: andruha-websocket-gateway-service
       APP_VERSION: ${APP_VERSION:-0.1.0}
@@ -353,10 +357,7 @@ services:
       - andruha
 
   websocket-event-dispatcher:
-    image: andruha/websocket-gateway-service:0.1.0
-    build:
-      context: ./services/backend/websocket-gateway-service
-      target: runtime
+    <<: *websocket-runtime
     profiles: [messaging-realtime]
     command: [event-dispatcher]
     init: true
@@ -381,9 +382,11 @@ services:
 
   object-storage-service:
     image: andruha/object-storage-service:0.1.0
+    extends:
+      file: ./services/backend/object-storage-service/compose.build.yml
+      service: object-storage-service
     build:
       context: ./services/backend/object-storage-service
-      target: runtime
     environment:
       SERVICE_NAME: andruha-object-storage-service
       APP_VERSION: ${APP_VERSION:-0.1.0}
@@ -396,7 +399,7 @@ services:
     expose:
       - "8005"
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8005/health/ready', timeout=2).read()"]
+      test: *python-http-health-test
       interval: 10s
       timeout: 3s
       retries: 5
