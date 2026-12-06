@@ -137,7 +137,7 @@ jobs:
           done <<< "${SEMGREP_RULES}"
 
           mapfile -t targets <<< "${SAST_TARGETS}"
-          # Rust unit test modules live under src/ alongside production modules.
+          # Semgrep resolves paths relative to each Git submodule.
           docker run --rm --pull always --network none \
             --volume "${GITHUB_WORKSPACE}:/src:ro" \
             --volume "${GITHUB_WORKSPACE}/.semgrep-rules:/rules:ro" \
@@ -146,7 +146,7 @@ jobs:
             "${SEMGREP_IMAGE}" semgrep scan "${rule_args[@]}" \
             --metrics off --disable-version-check --no-git-ignore \
             --exclude tests --exclude scripts --exclude .venv \
-            --exclude 'services/backend/websocket-gateway-service/src/**/tests.rs' \
+            --exclude '**/entrypoints/websocket/tests.rs' \
             --json --output /reports/semgrep.json --sarif-output /reports/semgrep.sarif \
             "${targets[@]}"
         id: sast-scan
