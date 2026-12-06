@@ -1,3 +1,11 @@
+x-messages-runtime: &messages-runtime
+  image: andruha/messages-dialogues-service:0.1.0
+  extends:
+    file: ./services/backend/messages-dialogues-service/compose.build.yml
+    service: messages-dialogues-service
+  build:
+    context: ./services/backend/messages-dialogues-service
+
 services:
   api-gateway:
     image: andruha/api-gateway:0.1.0
@@ -218,21 +226,20 @@ services:
       - andruha
 
   messages-dialogues-service:
-    image: andruha/messages-dialogues-service:0.1.0
-    build:
-      context: ./services/backend/messages-dialogues-service
-      target: runtime
+    <<: *messages-runtime
     environment:
       SERVICE_NAME: andruha-messages-dialogues-service
       APP_VERSION: ${APP_VERSION:-0.1.0}
       APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
       HOST: 0.0.0.0
-      PORT: "8003"
+      PORT: &messages-http-port "8003"
       DEV_LOGS: ${DEV_LOGS:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MUTE_LOGGERS: ${MUTE_LOGGERS:-uvicorn.access}
       MESSAGING_ENABLED: "true"
       MESSAGING_MESSAGE_DELETE_ENABLED: ${MESSAGING_MESSAGE_DELETE_ENABLED:-false}
+      MESSAGING_RECEIPT_WRITES_ENABLED: ${MESSAGING_RECEIPT_WRITES_ENABLED:-false}
+      MESSAGING_GROUP_LIFECYCLE_EVENTS_ENABLED: ${MESSAGING_GROUP_LIFECYCLE_EVENTS_ENABLED:-true}
       MESSAGING_IDENTITY_URL: http://identity-service:8001
       MESSAGING_IDENTITY_SERVICE_TOKEN: ${IDENTITY_INTERNAL_API_TOKEN:-identity-internal-local-only}
       MESSAGING_CURSOR_KEY_FILE: /run/secrets/messages_cursor_key
@@ -250,15 +257,67 @@ services:
       messages-migrate:
         condition: service_completed_successfully
     expose:
-      - "8003"
+      - *messages-http-port
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health/ready', timeout=2).read()"]
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os, urllib.request;
+          url = f"http://127.0.0.1:{os.environ['PORT']}/health/ready";
+          urllib.request.urlopen(url, timeout=2).read()
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 10s
     networks:
       - andruha
+
+  messages-outbox-publisher: &messages-kafka-role
+    <<: *messages-runtime
+    profiles: [messaging-realtime]
+    init: true
+    restart: unless-stopped
+    command: ["python", "-m", "app.entrypoints.messaging.publisher"]
+    environment:
+      <<: &messages-kafka-environment
+        APP_VERSION: ${APP_VERSION:-0.1.0}
+        APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+        DEV_LOGS: ${DEV_LOGS:-true}
+        LOG_LEVEL: ${LOG_LEVEL:-INFO}
+        CQLTRACK_CONTACT_POINTS: messages-cassandra
+        CQLTRACK_KEYSPACE: messages
+        KAFKA_BOOTSTRAP_SERVERS: ${MESSAGES_KAFKA_BOOTSTRAP_SERVERS:-${WS_KAFKA_BOOTSTRAP_SERVERS:-}}
+        KAFKA_SASL_MECHANISM: ${MESSAGES_KAFKA_SASL_MECHANISM:-SCRAM-SHA-512}
+      SERVICE_NAME: andruha-messages-outbox-publisher
+      KAFKA_SASL_USERNAME: ${MESSAGES_PUBLISHER_KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${MESSAGES_PUBLISHER_KAFKA_SASL_PASSWORD:-}
+    healthcheck: &messages-kafka-healthcheck
+      test: ["CMD", "python", "-m", "app.entrypoints.messaging.health", "publisher"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      messages-migrate:
+        condition: service_completed_successfully
+    networks:
+      - andruha
+
+  messages-kafka-consumer:
+    <<: *messages-kafka-role
+    command: ["python", "-m", "app.entrypoints.messaging.consumer"]
+    environment:
+      <<: *messages-kafka-environment
+      SERVICE_NAME: andruha-messages-kafka-consumer
+      MESSAGING_RECEIPT_WRITES_ENABLED: ${MESSAGING_RECEIPT_WRITES_ENABLED:-false}
+      MESSAGING_SEND_REJECTION_SYNC_ENABLED: ${MESSAGING_SEND_REJECTION_SYNC_ENABLED:-false}
+      KAFKA_SASL_USERNAME: ${MESSAGES_CONSUMER_KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${MESSAGES_CONSUMER_KAFKA_SASL_PASSWORD:-}
+    healthcheck:
+      <<: *messages-kafka-healthcheck
+      test: ["CMD", "python", "-m", "app.entrypoints.messaging.health", "consumer"]
 
   websocket-gateway-service:
     image: andruha/websocket-gateway-service:0.1.0
@@ -273,15 +332,50 @@ services:
       PORT: "8004"
       DEV_LOGS: ${DEV_LOGS:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      MUTE_LOGGERS: ${MUTE_LOGGERS:-uvicorn.access}
+      WS_ALLOWED_ORIGINS: ${WS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080,http://127.0.0.1:8080}
+      JWT_PUBLIC_KEYS: '{"identity-v1":"/run/configs/identity_jwt_public_key"}'
+      JWT_ISSUER: andruha-identity-service
+      WS_VALKEY_URL: ${WS_VALKEY_URL:-redis://valkey:6379}
+      MESSAGING_RECEIPT_WRITES_ENABLED: ${MESSAGING_RECEIPT_WRITES_ENABLED:-false}
+      WS_KAFKA_BOOTSTRAP_SERVERS: ${WS_KAFKA_BOOTSTRAP_SERVERS:-}
+      KAFKA_SASL_USERNAME: ${WS_KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${WS_KAFKA_SASL_PASSWORD:-}
+      KAFKA_SASL_MECHANISM: ${WS_KAFKA_SASL_MECHANISM:-SCRAM-SHA-512}
     expose:
       - "8004"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health/ready', timeout=2).read()"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
+    configs:
+      - source: identity_jwt_public_key
+        target: /run/configs/identity_jwt_public_key
+    depends_on:
+      valkey:
+        condition: service_healthy
+    networks:
+      - andruha
+
+  websocket-event-dispatcher:
+    image: andruha/websocket-gateway-service:0.1.0
+    build:
+      context: ./services/backend/websocket-gateway-service
+      target: runtime
+    profiles: [messaging-realtime]
+    command: [event-dispatcher]
+    init: true
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: andruha-websocket-gateway-event-dispatcher
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      APP_ENVIRONMENT: ${APP_ENVIRONMENT:-development}
+      DEV_LOGS: ${DEV_LOGS:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      WS_VALKEY_URL: ${WS_VALKEY_URL:-redis://valkey:6379}
+      WS_KAFKA_BOOTSTRAP_SERVERS: ${WS_KAFKA_BOOTSTRAP_SERVERS:-}
+      WS_KAFKA_DISPATCHER_GROUP: ${WS_KAFKA_DISPATCHER_GROUP:-andruha-ws-events-v1}
+      KAFKA_SASL_USERNAME: ${WS_DISPATCHER_KAFKA_SASL_USERNAME:-}
+      KAFKA_SASL_PASSWORD: ${WS_DISPATCHER_KAFKA_SASL_PASSWORD:-}
+      KAFKA_SASL_MECHANISM: ${WS_DISPATCHER_KAFKA_SASL_MECHANISM:-SCRAM-SHA-512}
+    depends_on:
+      valkey:
+        condition: service_healthy
     networks:
       - andruha
 
@@ -388,10 +482,7 @@ services:
       - andruha
 
   messages-migrate:
-    image: andruha/messages-dialogues-service:0.1.0
-    build:
-      context: ./services/backend/messages-dialogues-service
-      target: runtime
+    <<: *messages-runtime
     command: ["python", "-m", "app.entrypoints.migrations", "migrate"]
     environment:
       CQLTRACK_CONTACT_POINTS: messages-cassandra

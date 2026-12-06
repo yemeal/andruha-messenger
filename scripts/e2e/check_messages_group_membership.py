@@ -28,11 +28,8 @@ def check(directory: Path) -> None:
 
     def add(session, user, key):
         return suite.request(
-            "POST",
-            members,
-            cookies=session,
-            headers={"Idempotency-Key": key},
-            json={"userId": user},
+            "POST", members, cookies=session,
+            headers={"Idempotency-Key": key}, json={"userId": user},
         )
 
     suite.status(add(new_session, newcomer, str(uuid7())), 404)
@@ -47,9 +44,9 @@ def check(directory: Path) -> None:
     listing = suite.request(
         "GET", "/api/v1/dialogues/", cookies=new_session, params={"view": "groups-v1"}
     )
-    assert [
-        card["dialogId"] for card in suite.status(listing, 200).json()["items"]
-    ] == [group_id]
+    assert [card["dialogId"] for card in suite.status(listing, 200).json()["items"]] == [
+        group_id
+    ]
     print("PASS member authorization, Identity eligibility, replay and newcomer card")
 
 

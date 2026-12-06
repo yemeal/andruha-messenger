@@ -3,7 +3,8 @@ name: Integration
 on:
   pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -13,6 +14,18 @@ concurrency:
   group: integration-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHON_VERSION: "3.12"
+  SEMGREP_IMAGE: semgrep/semgrep:latest
+  SAST_BLOCKING_SEVERITY: ERROR
+  TRIVY_VERSION: latest
+  IMAGE_SCAN_SEVERITY: HIGH,CRITICAL
+  IMAGE_SCAN_TIMEOUT: 5m
+  REPORT_RETENTION_DAYS: "7"
+  BUILD_ARTIFACT_RETENTION_DAYS: "1"
+  COMPOSE_PROJECT_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
+  ANDRUHA_NETWORK_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
+
 jobs:
   secret-scan:
     name: Secret scan
@@ -20,19 +33,18 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-
     steps:
       - name: Checkout full superproject history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
-
+          persist-credentials: false
       - name: Scan superproject history
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
-          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
 
   contracts:
     name: Contract validation
@@ -40,73 +52,258 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/checkout@v7
         with:
-          python-version: "3.12"
-
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
       - name: Install contract test dependencies
         run: pip install -r contracts/requirements-dev.txt
-
       - name: Run contract tests
         run: python -m unittest discover -s contracts/tests -v
 
-  compose:
-    name: Compose build and smoke test
-    needs: [secret-scan, contracts]
+  compose-build:
+    name: Compose Build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      COMPOSE_PROJECT_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
-      ANDRUHA_NETWORK_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
-
+    timeout-minutes: 35
+    needs:
+      - secret-scan
+      - contracts
     steps:
       - name: Checkout pinned submodules
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           submodules: recursive
+          persist-credentials: false
+      - name: Validate Compose model
+        run: docker compose config --quiet
+      - name: Build all application images
+        run: docker compose build
+      - name: Export built application images
+        run: |
+          set -Eeuo pipefail
+          artifact_dir="${RUNNER_TEMP}/compose-build"
+          mkdir -p "${artifact_dir}"
 
+          docker compose config --format json \
+            | jq --exit-status --raw-output '.services[] | select(.build) | .image | strings' \
+            | sort --unique > "${artifact_dir}/compose-images.txt"
+          mapfile -t images < "${artifact_dir}/compose-images.txt"
+
+          docker image save --output "${artifact_dir}/application-images.tar" "${images[@]}"
+        shell: bash
+      - name: Upload built images
+        uses: actions/upload-artifact@v7
+        with:
+          name: application-images
+          path: ${{ runner.temp }}/compose-build/
+          if-no-files-found: error
+          retention-days: ${{ env.BUILD_ARTIFACT_RETENTION_DAYS }}
+          overwrite: true
+
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs:
+      - compose-build
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Checkout current security rules
+        uses: actions/checkout@v7
+        with:
+          repository: semgrep/semgrep-rules
+          path: .semgrep-rules
+          sparse-checkout: ${{ env.SEMGREP_RULES }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+      - name: Scan source code
+        run: |
+          set -Eeuo pipefail
+          report_dir="${RUNNER_TEMP}/semgrep"
+          mkdir -p "${report_dir}"
+
+          rule_args=()
+          while IFS= read -r rule; do
+            rule_args+=(--config "/rules/${rule}")
+          done <<< "${SEMGREP_RULES}"
+
+          mapfile -t targets <<< "${SAST_TARGETS}"
+          docker run --rm --pull always --network none \
+            --volume "${GITHUB_WORKSPACE}:/src:ro" \
+            --volume "${GITHUB_WORKSPACE}/.semgrep-rules:/rules:ro" \
+            --volume "${report_dir}:/reports" \
+            --workdir /src \
+            "${SEMGREP_IMAGE}" semgrep scan "${rule_args[@]}" \
+            --metrics off --disable-version-check --no-git-ignore \
+            --exclude tests --exclude scripts --exclude .venv \
+            --json --output /reports/semgrep.json --sarif-output /reports/semgrep.sarif \
+            "${targets[@]}"
+        id: sast-scan
+        shell: bash
+      - name: Enforce SAST policy
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          report="${RUNNER_TEMP}/semgrep/semgrep.json"
+
+          if ! jq -e 'all(.errors[];
+            .level == "warn" and
+            ((.type | if type == "array" then .[0] else . end) == "PartialParsing")
+          )' "${report}" > /dev/null; then
+            echo "::error::Semgrep reported analysis errors. See the semgrep-sast artifact."
+            exit 1
+          fi
+
+          partial_count="$(jq '.errors | length' "${report}")"
+          if (( partial_count > 0 )); then
+            echo "::warning::Semgrep reported ${partial_count} partial parse warnings. See the semgrep-sast artifact."
+          fi
+
+          if ! jq -e --arg severity "${SAST_BLOCKING_SEVERITY}" \
+            'all(.results[]; .extra.severity != $severity)' "${report}" > /dev/null; then
+            echo "::error::Semgrep found issues at ${SAST_BLOCKING_SEVERITY}. See the semgrep-sast artifact."
+            exit 1
+          fi
+      - name: Upload SAST report
+        uses: actions/upload-artifact@v7
+        if: ${{ always() && steps.sast-scan.outcome != 'skipped' }}
+        with:
+          name: semgrep-sast
+          path: ${{ runner.temp }}/semgrep/semgrep.sarif
+          if-no-files-found: error
+          retention-days: ${{ env.REPORT_RETENTION_DAYS }}
+          overwrite: true
+    env:
+      SEMGREP_RULES: |-
+        python/lang/security
+        python/fastapi/security
+        python/jwt/security
+        python/cryptography/security
+        python/requests/security
+        python/sqlalchemy/security/sqlalchemy-sql-injection.yaml
+        generic/nginx/security
+        rust/lang/security
+        javascript/lang/security
+        javascript/vue/security
+        typescript/lang/security
+      SAST_TARGETS: |-
+        services/backend/api-gateway/nginx.conf
+        services/backend/api-gateway/proxy-common.conf
+        services/backend/identity-service/src/app
+        services/backend/messages-dialogues-service/src/app
+        services/backend/object-storage-service/src/app
+        services/backend/user-profile-service/src/app
+        services/backend/websocket-gateway-service/src
+        services/frontend/src
+
+  image-scan:
+    name: SCA (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs:
+      - compose-build
+    steps:
+      - name: Download built image
+        uses: actions/download-artifact@v8
+        with:
+          name: application-images
+          path: ${{ runner.temp }}/image
+      - name: Load built image
+        run: docker image load --input "${RUNNER_TEMP}/image/application-images.tar"
+      - name: Set up Trivy
+        uses: aquasecurity/setup-trivy@v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+      - name: Scan application images and enforce fixable CVE policy
+        id: image-scan
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          report_dir="${RUNNER_TEMP}/trivy-compose"
+          images_file="${RUNNER_TEMP}/image/compose-images.txt"
+          raw_report="${RUNNER_TEMP}/trivy-raw.json"
+          mkdir -p "${report_dir}"
+          test -s "${images_file}"
+
+          exit_code=0
+          while IFS= read -r image; do
+            report_name="${image//[^a-zA-Z0-9._-]/_}"
+            if ! trivy image --image-src docker --scanners vuln,secret \
+              --pkg-types os,library --format json --timeout "${IMAGE_SCAN_TIMEOUT}" \
+              --output "${raw_report}" "${image}"; then
+              exit_code=1
+              continue
+            fi
+            if ! jq 'del(.Metadata.ImageConfig) | (.Results[]?.Secrets[]?) |=
+              {RuleID, Category, Severity, Title, StartLine, EndLine}' \
+              "${raw_report}" > "${report_dir}/${report_name}.json"; then
+              exit_code=1
+              continue
+            fi
+
+            if ! trivy image --image-src docker --scanners vuln \
+              --pkg-types os,library --severity "${IMAGE_SCAN_SEVERITY}" \
+              --ignore-unfixed --exit-code 1 --skip-db-update --timeout "${IMAGE_SCAN_TIMEOUT}" \
+              "${image}"; then
+              exit_code=1
+            fi
+          done < "${images_file}"
+          exit "${exit_code}"
+      - name: Upload image security reports
+        if: ${{ always() && steps.image-scan.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-compose-images
+          path: ${{ runner.temp }}/trivy-compose/*.json
+          retention-days: ${{ env.REPORT_RETENTION_DAYS }}
+          if-no-files-found: error
+          overwrite: true
+
+  compose:
+    name: Compose Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs:
+      - compose-build
+    steps:
+      - name: Checkout pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
       - name: Generate disposable CI secrets
         run: |
-          mkdir -p .secrets/identity .secrets/messages
+          mkdir -p .secrets/identity
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
             -out .secrets/identity/jwt-private.pem
           openssl rsa -pubout -in .secrets/identity/jwt-private.pem \
             -out .secrets/identity/jwt-public.pem
           openssl rand -out .secrets/identity/replay-v1.key 32
-          openssl rand -out .secrets/messages/cursor.key 32
           chmod 0644 \
             .secrets/identity/jwt-private.pem \
             .secrets/identity/jwt-public.pem \
-            .secrets/identity/replay-v1.key \
-            .secrets/messages/cursor.key
-
+            .secrets/identity/replay-v1.key
       - name: Validate Compose model
         run: docker compose config --quiet
-
-      - name: Build all application images
-        run: docker compose build
-
+      - name: Download built image
+        uses: actions/download-artifact@v8
+        with:
+          name: application-images
+          path: ${{ runner.temp }}/image
+      - name: Load built image
+        run: docker image load --input "${RUNNER_TEMP}/image/application-images.tar"
       - name: Start application-only topology
-        run: >-
-          docker compose up
-          --detach
-          --wait
-          --wait-timeout 180
-          api-gateway
-          identity-service
-          user-profile-service
-          messages-dialogues-service
-          websocket-gateway-service
-          object-storage-service
-
+        run: docker compose up --detach --no-build --wait --wait-timeout 180 api-gateway identity-service user-profile-service
+          messages-dialogues-service websocket-gateway-service object-storage-service
       - name: Verify public gateway health
         run: |
           set -Eeuo pipefail
@@ -126,11 +323,100 @@ jobs:
             --output "${ready_body}" \
             http://127.0.0.1:8080/health/ready
           grep --quiet '"status":"ready"' "${ready_body}"
-
       - name: Show service state
         if: always()
         run: docker compose ps
-
       - name: Remove disposable CI stack
         if: always()
         run: docker compose down --volumes --remove-orphans
+
+  messaging-m4:
+    name: Messaging M4 E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: compose-build
+    steps:
+      - name: Checkout pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Install uv
+        run: python -m pip install uv==0.12.17
+      - name: Download built images
+        uses: actions/download-artifact@v8
+        with:
+          name: application-images
+          path: ${{ runner.temp }}/image
+      - name: Load built images
+        run: docker image load --input "${RUNNER_TEMP}/image/application-images.tar"
+      - name: Install Chromium test dependencies
+        working-directory: services/frontend
+        run: |
+          npm ci
+          npm exec -- playwright-core install --with-deps chromium
+      - name: Validate realtime profile
+        working-directory: services/backend/identity-service
+        run: uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m4.py -v
+      - name: Check public messaging and browser reconnect through two WebSocket gateways
+        working-directory: services/backend/identity-service
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: uv run --locked python ../../../scripts/e2e/run_messages.py --m4 --m2 --m4-browser --use-compose-images
+      - name: Upload M4 results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: messaging-m4-results
+          path: |
+            ${{ runner.temp }}/andruha-identity-e2e-*/messages-results.json
+            ${{ runner.temp }}/andruha-identity-e2e-*/m4-results.json
+            ${{ runner.temp }}/andruha-identity-e2e-*/cleanup.json
+          retention-days: ${{ env.REPORT_RETENTION_DAYS }}
+
+  messaging-client:
+    name: Messaging client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/frontend
+    steps:
+      - name: Checkout pinned submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check messaging session
+        run: npm test
+      - name: Check TypeScript
+        run: npm run typecheck
+
+  # Required by the main branch ruleset.
+  compose-summary:
+    name: Compose build and smoke test
+    needs: [compose-build, sast, image-scan, compose, messaging-m4, messaging-client]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all prerequisite jobs to pass
+        shell: bash
+        env:
+          CI_RESULTS: ${{ toJSON(needs) }}
+        run: jq --exit-status 'length > 0 and all(.[]; .result == "success")' <<< "${CI_RESULTS}"
