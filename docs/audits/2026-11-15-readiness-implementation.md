@@ -90,7 +90,7 @@ Remote CI не запускался.
 сохранением прежних fault-injection assertions и async пагинацией.
 
 [DB reference](../database-interactions.md),
-[подробности Cassandra](../../services/backend/messages-dialogues-service/docs/database-interactions.md),
+[подробности Cassandra](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/docs/database-interactions.md),
 [evidence](../verification/andruha-async-cassandra-2026-11-17.json).
 
 ## Direct/Saved текст через HTTP — 2026-11-18
@@ -123,3 +123,8 @@ readiness и business history дают 503; после start чтение/replay
 retention/очистка, эксплуатационные метрики/readiness остальных ролей и replay
 защита. Remote CI, multi-node и TLS/auth Cassandra этим прогоном не проверялись.
 Коммитов, push и PR не выполнялось.
+
+## Групповая переписка через HTTP — 2026-11-25
+
+Реализация M1 и результаты проверок AC-01–AC-05 собраны в
+[отчёте о приёмке групповой переписки](../verification/messages-m1-2026-11-25.md).

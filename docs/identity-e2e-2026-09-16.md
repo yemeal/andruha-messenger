@@ -82,7 +82,7 @@ payload с Outbox. **34 доставки при 33 событиях — ожид
 
 ## Исправление Identity
 
-В [RegisterUserHandler](../services/backend/identity-service/src/app/application/use_cases/register/handler.py)
+В [RegisterUserHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/register/handler.py)
 второй одинаковый запрос мог прочитать отсутствие операции, начать Argon2 и
 затем увидеть уже созданного первым запросом пользователя. Ранний
 UserAlreadyExistsError возвращал 409 для корректного повтора с тем же ключом.
@@ -96,7 +96,7 @@ UserAlreadyExistsError возвращал 409 для корректного по
 ### 1. Нет маршрута settings
 
 Первичный прогон: `GET /api/v1/settings/me` через Gateway → **404**. В
-[nginx.conf](../services/backend/api-gateway/nginx.conf) добавлен маршрут
+[nginx.conf](https://github.com/yemeal/andruha-api-gateway/blob/fc4d5b31febd7e3179faf34e143b434b2c554a20/nginx.conf) добавлен маршрут
 `/api/v1/settings/`; повторная приемка получила **200**.
 
 Исправление: направить этот prefix в `user_profile_service` с общими proxy-настройками. Приёмка: GET/PATCH settings через Gateway, авторизация, ETag и replay.
@@ -104,7 +104,7 @@ UserAlreadyExistsError возвращал 409 для корректного по
 ### 2. Пустой Bearer закрывает анонимный публичный профиль
 
 Первичный прогон: `GET /api/v1/profiles/{id}` без cookie через Gateway → **401**.
-[proxy-common.conf](../services/backend/api-gateway/proxy-common.conf) теперь удаляет
+[proxy-common.conf](https://github.com/yemeal/andruha-api-gateway/blob/fc4d5b31febd7e3179faf34e143b434b2c554a20/proxy-common.conf) теперь удаляет
 Authorization при отсутствии cookie и продолжает перезаписывать клиентский
 заголовок. Повторная приемка получила **200**.
 

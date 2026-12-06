@@ -25,10 +25,10 @@
 
 ### Домен
 
-- [User](../services/backend/identity-service/src/app/domain/aggregates/user.py) и [AuthSession](../services/backend/identity-service/src/app/domain/aggregates/auth_session.py) — корни агрегатов.
-- [RefreshToken](../services/backend/identity-service/src/app/domain/entities/refresh_token.py) — дочерняя сущность сессии.
+- [User](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/domain/aggregates/user.py) и [AuthSession](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/domain/aggregates/auth_session.py) — корни агрегатов.
+- [RefreshToken](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/domain/entities/refresh_token.py) — дочерняя сущность сессии.
 - Email и непрозрачный PasswordHash — Value Objects. Алгоритмы хеширования и криптография находятся в адаптерах.
-- [DomainModel](../services/backend/identity-service/src/app/domain/base.py) проверяет кандидат целиком до изменения объекта. Отклонённый переход сохраняет прежнее состояние. Метаданные Pydantic для сериализации обновляются вместе с полями.
+- [DomainModel](https://github.com/yemeal/andruha-identity-service/blob/222b8a19300c788c46e3a0f1ac693dd692eae4f6/src/app/domain/base.py) проверяет кандидат целиком до изменения объекта. Отклонённый переход сохраняет прежнее состояние. Метаданные Pydantic для сериализации обновляются вместе с полями.
 - Положительный TTL, timezone и порядок временных меток проверяются до сохранения.
 - Повторное предъявление использованного токена отзывает сессию. Application сохраняет этот отказ как результат, чтобы исключение не откатило отзыв.
 
@@ -38,13 +38,13 @@
 
 | Вход | Обработчик |
 |---|---|
-| RegisterUserCommand | [RegisterUserHandler](../services/backend/identity-service/src/app/application/use_cases/register/handler.py) |
-| LoginCommand | [LoginHandler](../services/backend/identity-service/src/app/application/use_cases/login/handler.py) |
-| RefreshCommand | [RefreshHandler](../services/backend/identity-service/src/app/application/use_cases/refresh/handler.py) |
-| LogoutCommand | [LogoutHandler](../services/backend/identity-service/src/app/application/use_cases/logout/handler.py) |
-| GetCurrentUserQuery | [GetCurrentUserHandler](../services/backend/identity-service/src/app/application/use_cases/get_current_user/handler.py) |
-| ResumeRegistrationCommand | [ResumeRegistrationHandler](../services/backend/identity-service/src/app/application/use_cases/resume_registration/handler.py) |
-| RedriveRegistrationCommand | [RedriveRegistrationHandler](../services/backend/identity-service/src/app/application/use_cases/redrive_registration/handler.py) |
+| RegisterUserCommand | [RegisterUserHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/register/handler.py) |
+| LoginCommand | [LoginHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/login/handler.py) |
+| RefreshCommand | [RefreshHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/refresh/handler.py) |
+| LogoutCommand | [LogoutHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/logout/handler.py) |
+| GetCurrentUserQuery | [GetCurrentUserHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/get_current_user/handler.py) |
+| ResumeRegistrationCommand | [ResumeRegistrationHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/resume_registration/handler.py) |
+| RedriveRegistrationCommand | [RedriveRegistrationHandler](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/application/use_cases/redrive_registration/handler.py) |
 
 Login освобождает транзакцию до Argon2, затем повторно проверяет пользователя под блокировкой. Logout идемпотентен внутри use case. Регистрация нормализует email и проверяет пароль до эффектов.
 
@@ -52,11 +52,11 @@ Login освобождает транзакцию до Argon2, затем пов
 
 ### Исключения и наблюдаемость
 
-[HTTP-маппинг](../services/backend/identity-service/src/app/entrypoints/http/routers/exception_handlers.py) использует фиксированные публичные сообщения. Внутренний текст исключения не становится ответом клиенту.
+[HTTP-маппинг](https://github.com/yemeal/andruha-identity-service/blob/222b8a19300c788c46e3a0f1ac693dd692eae4f6/src/app/entrypoints/http/routers/exception_handlers.py) использует фиксированные публичные сообщения. Внутренний текст исключения не становится ответом клиенту.
 
-[Переводчик ошибок БД](../services/backend/identity-service/src/app/infrastructure/database/exceptions.py) различает конфликт транзакции, недоступность, нарушение ограничений и другие сбои хранения. [UoW](../services/backend/identity-service/src/app/infrastructure/database/uow.py) применяет этот контракт для ошибок операции и commit. Некорректное сохранённое состояние выражается через StoredStateError.
+[Переводчик ошибок БД](https://github.com/yemeal/andruha-identity-service/blob/c1622fd95a4e0b0b42bb8d044702d0e177b0f281/src/app/infrastructure/database/exceptions.py) различает конфликт транзакции, недоступность, нарушение ограничений и другие сбои хранения. [UoW](https://github.com/yemeal/andruha-identity-service/blob/222b8a19300c788c46e3a0f1ac693dd692eae4f6/src/app/infrastructure/database/uow.py) применяет этот контракт для ошибок операции и commit. Некорректное сохранённое состояние выражается через StoredStateError.
 
-[Логирование](../services/backend/identity-service/src/app/core/logging.py) сохраняет безопасную цепочку типов и кадров. Проверены structlog и стандартный logging, консольный и JSON-форматы. Синтетические секреты из SQL-параметров, ValidationError и вложенных причин отсутствуют в захваченном выводе.
+[Логирование](https://github.com/yemeal/andruha-identity-service/blob/222b8a19300c788c46e3a0f1ac693dd692eae4f6/src/app/core/logging.py) сохраняет безопасную цепочку типов и кадров. Проверены structlog и стандартный logging, консольный и JSON-форматы. Синтетические секреты из SQL-параметров, ValidationError и вложенных причин отсутствуют в захваченном выводе.
 
 ## Проверки
 
@@ -90,7 +90,7 @@ Login освобождает транзакцию до Argon2, затем пов
 
 ## User Profile: оставшиеся наблюдения
 
-[Доменная база Profile](../services/backend/user-profile-service/src/app/domain/base.py) при аудите принимала naive datetime; смешивание с UTC в обновлении приводило к TypeError. Также updated_at мог сдвигаться назад относительно предыдущего обновления, оставаясь позже created_at. Этот контракт времени требует отдельного исправления.
+[Доменная база Profile](https://github.com/yemeal/andruha-user-profile-service/blob/4dbd8ef2e4c8f861af4941e611cb9ebef80b4b56/src/app/domain/base.py) при аудите принимала naive datetime; смешивание с UTC в обновлении приводило к TypeError. Также updated_at мог сдвигаться назад относительно предыдущего обновления, оставаясь позже created_at. Этот контракт времени требует отдельного исправления.
 
 Pydantic в Profile, как и в Identity, не считается дефектом. Механизм атомарного применения состояния зависит от внутренних полей библиотеки и требует сохранения регрессионных проверок при обновлении Pydantic.
 
