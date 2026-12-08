@@ -84,6 +84,20 @@ def check_realtime(suite, edge_urls, check):
     )
 
     dialog_id = evidence["dialogId"]
+    run_node(
+        suite,
+        ROOT / "scripts" / "e2e" / "messages_typing.mjs",
+        {
+            "origins": edge_urls,
+            "tokens": {
+                "sender": sessions[0]["access_token"],
+                "viewer": sessions[2]["access_token"],
+            },
+            "dialogId": dialog_id,
+            "senderId": a[1],
+        },
+    )
+    check("M4 typing reaches only a watching socket on the other gateway")
     path = f"/api/v1/dialogues/{dialog_id}/messages"
 
     def history():
@@ -211,7 +225,7 @@ def check_realtime(suite, edge_urls, check):
     check("M4 Valkey outage changes WS readiness while HTTP sync remains available")
 
     evidence.update(
-        cases=4,
+        cases=5,
         valkeyRecoveryMessageId=missed,
         resumedCommandId=queued["commandId"],
         kafkaCommand={
