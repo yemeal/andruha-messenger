@@ -28,6 +28,13 @@ SERVICES = (
 )
 
 
+def isolated_compose(directory):
+    project = json.loads((directory / "manifest.json").read_text())["project"]
+    if not project.startswith("andruha-e2e-"):
+        raise ValueError("Only an isolated E2E project can be tested")
+    return ["docker", "compose", "-p", project, "-f", str(directory / "compose.json")]
+
+
 def prepare(*, custom_identity_credentials=False):
     directory = Path(tempfile.mkdtemp(prefix="andruha-identity-e2e-"))
     project = "andruha-e2e-" + uuid.uuid4().hex[:10]

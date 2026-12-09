@@ -71,7 +71,7 @@ WS Gateway, Object Storage/MinIO и Gateway. Сетевая доставка н�
 | Direct/Saved persistence | `services/backend/messages-dialogues-service/src/app/infrastructure/persistence/cassandra/messages.py`, `dialogues.py`, `views.py`, `work.py`, `outbox.py`, `records.py` |
 | Schema и async CQL | Тот же Cassandra package: `schema/V001__canonical_groups.cql` … `V004__message_projections.cql`, `async_session.py`, `statements.py`, `migrations.py` |
 | Composition и HTTP | `services/backend/messages-dialogues-service/src/app/infrastructure/bootstrap/messaging.py`, `src/app/entrypoints/http/main.py`, `routers/dialogues.py`, `errors.py` |
-| Read layer | `services/backend/messages-dialogues-service/src/app/application/queries/messages.py`, `dto/reading.py`, `ports/reading.py` |
+| Read layer | `services/backend/messages-dialogues-service/src/app/application/queries/dialogues/` и `queries/groups/` (отдельные `query.py` и `handler.py` для каждого сценария), `dto/reading.py`, `ports/reading.py` |
 | Security / events | `services/backend/messages-dialogues-service/src/app/infrastructure/security/`, `src/app/application/events/`, `src/app/application/ports/dto/outbox.py` |
 | WS | Каркас в `services/backend/websocket-gateway-service/src/app/entrypoints/websocket/`, `entrypoints/messaging/`, `entrypoints/http/main.py` |
 | Медиа | `services/backend/object-storage-service/src/app/`: skeleton, business API и metadata schema отсутствуют |
@@ -343,6 +343,8 @@ sync и replay. Неизменяемый acceptance — исторический
 Начни с durable edit на Group и используй ту же семантику для Direct и Saved.
 Затем добавь delete с приоритетом tombstone в history и sync. Форму безопасного
 ответа на поздний replay зафиксируй в контракте по D-04.
+
+[Результаты приёмки M2](verification/messages-m2-2026-11-28.md)
 
 ### M3. Доставка, прочтение и список всех readers
 

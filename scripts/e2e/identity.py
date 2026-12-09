@@ -14,14 +14,14 @@ from pathlib import Path
 import httpx
 import jwt
 
+from environment import isolated_compose
+
 
 class Suite:
     def __init__(self, directory):
         self.directory = directory.resolve()
         self.manifest = json.loads((directory / "manifest.json").read_text())
-        if not self.manifest["project"].startswith("andruha-e2e-"):
-            raise ValueError("Only an isolated E2E project can be tested")
-        self.compose = ["docker", "compose", "-f", str(directory / "compose.json")]
+        self.compose = isolated_compose(directory)
         self.config = json.loads((directory / "compose.json").read_text())
         self.urls = {
             name: "http://" + self.dc("port", name, str(port)).strip()

@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:andruha:contracts:messaging:group-lifecycle:v1",
+  "title": "group.lifecycle.v1",
+  "description": "An addressed signal to sync a change to group membership or metadata.",
+  "allOf": [
+    { "$ref": "urn:andruha:contracts:envelope:event-envelope:v1" },
+    {
+      "type": "object",
+      "properties": {
+        "eventType": { "const": "group.lifecycle.v1" },
+        "schemaVersion": { "const": 1 },
+        "producer": { "const": "andruha-messages-dialogues-service" },
+        "payload": {
+          "type": "object",
+          "properties": {
+            "targetUserId": { "type": "string", "format": "uuid" },
+            "dialogId": { "type": "string", "format": "uuid" },
+            "groupVersion": { "type": "integer", "minimum": 1 },
+            "changeType": {
+              "enum": [
+                "group.created",
+                "group.members_changed",
+                "group.member_removed",
+                "group.member_left",
+                "group.renamed",
+                "group.ownership_transferred"
+              ]
+            }
+          },
+          "required": ["targetUserId", "dialogId", "groupVersion", "changeType"],
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

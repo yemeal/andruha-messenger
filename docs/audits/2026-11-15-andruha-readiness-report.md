@@ -54,7 +54,7 @@
 
 Refresh использует durable fence/replay в PostgreSQL, encrypted result и ускоряющий Valkey с lease/heartbeat/CAS. Valkey outage имеет durable fallback. Outbox имеет claim/retry/quarantine, стабильный идентификатор сохранённого события и отдельный relay process. Есть Alembic, Docker/CI definitions, HTTP health/metrics, безопасный request ID.
 
-Доказательства: [registration orchestration](../../services/backend/identity-service/src/app/application/use_cases/resume_registration/handler.py), [refresh](../../services/backend/identity-service/src/app/application/use_cases/refresh/handler.py), [outbox relay](../../services/backend/identity-service/src/app/application/outbox/relay.py), [worker entrypoint](../../services/backend/identity-service/src/app/entrypoints/messaging/relay.py).
+Доказательства: [registration orchestration](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/application/use_cases/resume_registration/handler.py), [refresh](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/application/use_cases/refresh/handler.py), [outbox relay](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/application/outbox/relay.py), [worker entrypoint](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/entrypoints/messaging/relay.py).
 
 Не реализованы как законченные функции: проверка регистрации произвольных peer/member UUID для Messages, session list/logout-all/remote revoke, password reset/change, email verification, полноценный runtime retention/worker observability. Access JWT stateless и после logout может жить до exp; немедленный отзыв не является текущим обещанием. Перенос session storage в Cassandra не нужен для запуска Messages.
 
@@ -64,7 +64,7 @@ Refresh использует durable fence/replay в PostgreSQL, encrypted resul
 
 Provisioning атомарно создаёт profile, settings и completion marker; replay не затирает поздние изменения. GET не создаёт профиль. JWT проверяется локально; публичные чтения применяют privacy masking. Batch ограничен и устраняет дубли без N+1. Повтор истёкшего idempotency key корректно заменяет expired row без обязательной предварительной очистки.
 
-Доказательства: [HTTP Profile routes](../../services/backend/user-profile-service/src/app/entrypoints/http/routers/profiles.py), [settings routes](../../services/backend/user-profile-service/src/app/entrypoints/http/routers/settings.py), [internal provisioning](../../services/backend/user-profile-service/src/app/entrypoints/http/routers/internal.py), [durable store](../../services/backend/user-profile-service/src/app/infrastructure/idempotency/postgres/durable_store.py).
+Доказательства: [HTTP Profile routes](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/entrypoints/http/routers/profiles.py), [settings routes](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/entrypoints/http/routers/settings.py), [internal provisioning](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/entrypoints/http/routers/internal.py), [durable store](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/infrastructure/idempotency/postgres/durable_store.py).
 
 UpdateAvatar и ResetSettings существуют на application-уровне, но не являются подключёнными внешними функциями. Аватару недостаёт API и Object Storage validation owner/purpose/READY. Profile HEAD подтверждает только строку профиля, а не завершённый аккаунт Identity.
 
@@ -86,7 +86,7 @@ UpdateAvatar и ResetSettings существуют на application-уровне
 | События | EventEnvelope, четыре EventFactory метода, OutboxMessage и repository Protocol | Не подключены к handlers/runtime |
 | Операционная основа | FastAPI factory, health, logging/request ID, Docker/CI definitions | HTTP подключает только health |
 
-Ключевые источники: [CONTEXT](../../services/backend/messages-dialogues-service/CONTEXT.md), [application](../../services/backend/messages-dialogues-service/src/app/application/README.md), [group aggregate](../../services/backend/messages-dialogues-service/src/app/domain/aggregates/group_dialog.py), [Message](../../services/backend/messages-dialogues-service/src/app/domain/aggregates/message.py), [ADR conditional writes](../../services/backend/messages-dialogues-service/docs/adr/0001-conditional-group-command-writes.md).
+Ключевые источники: [CONTEXT](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/CONTEXT.md), [application](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/src/app/application/README.md), [group aggregate](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/src/app/domain/aggregates/group_dialog.py), [Message](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/src/app/domain/aggregates/message.py), [ADR conditional writes](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/docs/adr/0001-conditional-group-command-writes.md).
 
 **Отсутствуют:** реальные Cassandra schema/driver/repositories, DI business wiring, JWT principal, Identity/Profile/Storage clients, HTTP business routes, query layer и cursor pagination, durable sync, Kafka consumer/relay, обязательные projections/recovery и сетевые edit/delete/receipt flows. Delete отсутствует целиком: нет доменной операции/tombstone, команды и события.
 
@@ -96,13 +96,13 @@ P1 — блокер соответствующего сценария или н�
 
 ### F-01 / P1 — Messages не подключён к runtime
 
-[HTTP factory](../../services/backend/messages-dialogues-service/src/app/entrypoints/http/main.py):39 подключает только health; infrastructure/di и entrypoints/messaging не содержат бизнес-композиции. Ни один application handler не вызывается production entrypoints.
+[HTTP factory](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/src/app/entrypoints/http/main.py):39 подключает только health; infrastructure/di и entrypoints/messaging не содержат бизнес-композиции. Ни один application handler не вызывается production entrypoints.
 
 Следствие: нельзя через сеть создать чат, сохранить сообщение, прочитать историю или ACK. Нужен первый Cassandra + Identity + HTTP вертикальный срез, затем расширение flow. Количество unit tests и health=200 этой готовности не доказывает.
 
 ### F-02 / P1 — expired fence в Identity даёт 500 и откатывает отзыв refresh family
 
-[idempotency_record_repository.py](../../services/backend/identity-service/src/app/infrastructure/database/repositories/idempotency_record_repository.py):33 игнорирует истёкшую строку при чтении, но :72 использует ON CONFLICT DO NOTHING по прежнему ключу. [durable.py](../../services/backend/identity-service/src/app/application/idempotency/durable.py):51–63 после callback откатывает проигравшую запись и выбрасывает RuntimeError, если winner не найден.
+[idempotency_record_repository.py](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/infrastructure/database/repositories/idempotency_record_repository.py):33 игнорирует истёкшую строку при чтении, но :72 использует ON CONFLICT DO NOTHING по прежнему ключу. [durable.py](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/application/idempotency/durable.py):51–63 после callback откатывает проигравшую запись и выбрасывает RuntimeError, если winner не найден.
 
 Реальное воспроизведение с TTL=1s: refresh R0/K → 204 и R1; после TTL повтор R0/K → 500; revoked_at остаётся NULL; R1 с новым ключом продолжает работать → 204. Security revoke, выполненный callback для consumed R0, откатился вместе с конфликтом fence. Штатный expiry test вручную удаляет expired row и этот случай не ловит.
 
@@ -116,17 +116,17 @@ Suite.stopped('kafka') запускает брокер без ожидания h
 
 Исправление должно обеспечить восстановление worker после временной недоступности брокера. Одно увеличение timeout или ручной start не является приёмкой. Отдельно следует уточнить ожидание broker readiness в E2E. Исходный красный прогон сохранён.
 
-Источники: [E2E fault runner](../../scripts/e2e/identity.py):270 и :802, [relay entrypoint](../../services/backend/identity-service/src/app/entrypoints/messaging/relay.py), [Compose relay](../../docker-compose.yml).
+Источники: [E2E fault runner](../../scripts/e2e/identity.py):270 и :802, [relay entrypoint](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/entrypoints/messaging/relay.py), [Compose relay](../../docker-compose.yml).
 
 ### F-04 / P1 — нет Identity контракта для проверки участников
 
-[RegisteredUsersProtocol](../../services/backend/messages-dialogues-service/src/app/application/ports/identity/registered_users.py):7–11 требует completed Identity registration. Identity имеет /auth/me только для caller, но внутреннего lookup/batch произвольных UUID нет.
+[RegisteredUsersProtocol](https://github.com/yemeal/andruha-messages-dialogues-service/blob/29b8ff3d867ddbf9a062010d191967ed4b316563/src/app/application/ports/identity/registered_users.py):7–11 требует completed Identity registration. Identity имеет /auth/me только для caller, но внутреннего lookup/batch произвольных UUID нет.
 
 При registration saga профиль может существовать до commit Identity. Подмена проверки Profile HEAD нарушает подтверждённое правило. Требуются защищённый bounded internal contract Identity и adapter Messages; Profile остаётся источником карточек и username.
 
 ### F-05 / P1 — retry создания группы может создать вторую группу
 
-[create_group/command.py](../../services/backend/messages-dialogues-service/src/app/application/commands/groups/create_group/command.py):9 не имеет стабильного operation ID. [handler](../../services/backend/messages-dialogues-service/src/app/application/commands/groups/create_group/handler.py):72 генерирует новый ID при каждом вызове, сохраняет группу :79 до пользовательских проекций :86.
+[create_group/command.py](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/src/app/application/commands/groups/create_group/command.py):9 не имеет стабильного operation ID. [handler](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/src/app/application/commands/groups/create_group/handler.py):72 генерирует новый ID при каждом вызове, сохраняет группу :79 до пользовательских проекций :86.
 
 Probe на существующих test fakes: canonical save → ошибка projection → повтор той же команды → две группы с разными ID; исходная проекция не восстановлена. Это подтверждение пробела application boundary, а не потери данных существующего production adapter: его ещё нет.
 
@@ -134,13 +134,13 @@ Probe на существующих test fakes: canonical save → ошибка 
 
 ### F-06 / P1 — старый retry edit отменяет позднюю правку
 
-[group edit handler](../../services/backend/messages-dialogues-service/src/app/application/commands/groups/edit_message/handler.py):41–69 повторно читает текущий Message и применяет new_text; отсутствует восстановление durable результата команды.
+[group edit handler](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/src/app/application/commands/groups/edit_message/handler.py):41–69 повторно читает текущий Message и применяет new_text; отсутствует восстановление durable результата команды.
 
 Probe на существующем test wrapper: А → Б(cmd1) → В(cmd2) → retry cmd1 даёт Б/version4/changed=true. Пользователь подтвердил, что актуальный текст должен остаться В. Нужен command result/replay protocol; этот протокол понадобится и Direct/Saved edit.
 
 ### F-07 / P1 — фактические Kafka DTO и routing не соответствуют общим contracts
 
-[EventFactory](../../services/backend/messages-dialogues-service/src/app/application/events/factory.py):71/119/205 использует messages.events, :165 — receipts.events; целевой topic messaging.events.v1 подтверждён пользователем. Identity default [kafka.py](../../services/backend/identity-service/src/app/core/settings/kafka.py):9 использует identity.user-registered.v1 вместо подтверждённого identity.events.v1.
+[EventFactory](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/src/app/application/events/factory.py):71/119/205 использует messages.events, :165 — receipts.events; целевой topic messaging.events.v1 подтверждён пользователем. Identity default [kafka.py](https://github.com/yemeal/andruha-identity-service/blob/30ec116e87def5f711a5df1b4632802afedc18c9/src/app/core/settings/kafka.py):9 использует identity.user-registered.v1 вместо подтверждённого identity.events.v1.
 
 Messages также сериализует causationId:null. [Общая схема](../../contracts/envelope/event-envelope.v1.schema.json) допускает отсутствие поля либо UUID string. Три реальных образца фабрики — persisted, replay persisted и receipt — не прошли Draft202012Validator по этому полю; при его отсутствии прошли. Проходящие общие fixture-тесты это расхождение не ловят.
 
@@ -154,13 +154,13 @@ receipt.watermark_advanced.v1 не содержит reader identity: для гр
 
 ### F-09 / P1 для проверки — восемь Messages unit tests зависят от календарной даты
 
-[test_send_direct_message.py](../../services/backend/messages-dialogues-service/tests/unit/application/dialogues/test_send_direct_message.py):118 и [test_send_saved_message.py](../../services/backend/messages-dialogues-service/tests/unit/application/dialogues/test_send_saved_message.py):114 задают handler clock 2026-10-19, а диалоги создают без явного now, с фактической датой ноября.
+[test_send_direct_message.py](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/tests/unit/application/dialogues/test_send_direct_message.py):118 и [test_send_saved_message.py](https://github.com/yemeal/andruha-messages-dialogues-service/blob/443dc2c8e649eeb6a2a25c439559e466abb68df1/tests/unit/application/dialogues/test_send_saved_message.py):114 задают handler clock 2026-10-19, а диалоги создают без явного now, с фактической датой ноября.
 
 MessagePostingPolicy корректно запрещает создание сообщения раньше диалога. Результат: 463 PASS / 8 FAIL. Это дефект детерминизма fixtures, не доказательство поломки обычной отправки. Исправлять нужно управление временем тестов с сохранением доменного guard; во время аудита тесты не менялись.
 
 ### F-10 / P1 операционный — Profile readiness не отражает отказ PostgreSQL
 
-[main.py](../../services/backend/user-profile-service/src/app/entrypoints/http/main.py):37–38 выставляет ready после создания verifier, без DB probe. [readers/base.py](../../services/backend/user-profile-service/src/app/infrastructure/database/readers/base.py):26 не классифицирует connectivity errors.
+[main.py](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/entrypoints/http/main.py):37–38 выставляет ready после создания verifier, без DB probe. [readers/base.py](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/infrastructure/database/readers/base.py):26 не классифицирует connectivity errors.
 
 Probe production create_app/Dishka с недоступным DB port: /health/ready → 200, public profile → безопасный 500. Текущий README честно описывает process-only readiness; для интеграционной готовности требуется согласованное dependency-aware ready и предсказуемый unavailable response. Happy-path Profile подтверждён отдельно.
 
@@ -168,7 +168,7 @@ Probe production create_app/Dishka с недоступным DB port: /health/re
 
 После upgrade head на чистой изолированной schema, alembic check сообщает remove_constraint(profiles.username) + add_index(ix_profiles_username, unique=True).
 
-[ORM](../../services/backend/user-profile-service/src/app/infrastructure/database/models/profiles.py):44 задаёт unique index, [baseline](../../services/backend/user-profile-service/alembic/versions/0001_profile_storage.py):126 — именованное unique constraint. Repository conflict mapping зависит от profiles_username_key. Текущий schema_match test проверяет таблицы/roundtrip, но не отсутствие metadata diff.
+[ORM](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/src/app/infrastructure/database/models/profiles.py):44 задаёт unique index, [baseline](https://github.com/yemeal/andruha-user-profile-service/blob/cbabe926faf447d55109dccc1f42531c61f07194/alembic/versions/0001_profile_storage.py):126 — именованное unique constraint. Repository conflict mapping зависит от profiles_username_key. Текущий schema_match test проверяет таблицы/roundtrip, но не отсутствие metadata diff.
 
 При исправлении сохранить уникальность, корректный 409 и стратегию исторических миграций; не переписывать baseline вслепую.
 

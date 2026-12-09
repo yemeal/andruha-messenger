@@ -1,6 +1,7 @@
-"""Run explicit uv setup/checks in an Andruha Python service."""
+"""Run explicit setup and checks in an Andruha service."""
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,17 @@ SERVICES = (
     "user-profile-service",
     "websocket-gateway-service",
 )
+RUST_SERVICE = "websocket-gateway-service"
+RUST_COMMANDS = {
+    "setup": [["fetch", "--locked"]],
+    "check-tools": [["--version"], ["fmt", "--version"], ["clippy", "--version"]],
+    "lint": [
+        ["fmt", "--all", "--", "--check"],
+        ["clippy", "--locked", "--all-targets", "--", "-D", "warnings"],
+    ],
+    "unit": [["test", "--locked", "--lib"]],
+    "integration": [["test", "--locked", "--test", "*"]],
+}
 
 
 def main():
@@ -23,6 +35,26 @@ def main():
     )
     args = parser.parse_args()
     service = Path(__file__).resolve().parents[1] / "services" / "backend" / args.service
+    if args.service == RUST_SERVICE:
+        if not (service / "Cargo.toml").is_file():
+            parser.error(f"Missing service Cargo.toml: {service}")
+        cargo = shutil.which("cargo")
+        if not cargo:
+            parser.error("cargo is not installed or not on PATH")
+        commands = RUST_COMMANDS[args.action]
+        if args.action == "integration":
+            kafka = os.environ.get("WS_TEST_KAFKA_BOOTSTRAP")
+            valkey = os.environ.get("WS_TEST_VALKEY_URL")
+            if kafka and valkey:
+                commands = [[*commands[0], "--", "--include-ignored"]]
+            elif kafka:
+                commands = [*commands, ["test", "--locked", "--test", "kafka_commands", "--", "--ignored"]]
+            elif valkey:
+                commands = [
+                    *commands,
+                    ["test", "--locked", "--test", "realtime", "--", "--ignored", "--skip", "kafka_"],
+                ]
+        return run_commands(cargo, commands, service)
     if not (service / "pyproject.toml").is_file():
         parser.error(f"Missing service pyproject.toml: {service}")
     uv = shutil.which("uv")
@@ -49,9 +81,13 @@ def main():
         "unit": [["run", "pytest", "tests/unit", "-q"]],
         "integration": [["run", "pytest", "tests/integration", "-q"]],
     }
-    for command in commands[args.action]:
-        print(f"[{args.service}] uv {' '.join(command)}", flush=True)
-        result = subprocess.run([uv, *command], cwd=service, check=False)
+    return run_commands(uv, commands[args.action], service)
+
+
+def run_commands(tool, commands, service):
+    for command in commands:
+        print(f"[{service.name}] {Path(tool).stem} {' '.join(command)}", flush=True)
+        result = subprocess.run([tool, *command], cwd=service, check=False)
         if result.returncode:
             return result.returncode
     return 0

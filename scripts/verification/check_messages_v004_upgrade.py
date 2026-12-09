@@ -20,9 +20,7 @@ from cassandra.cluster import EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile
 from cassandra.policies import DCAwareRoundRobinPolicy
 from cassandra.query import dict_factory
 
-SERVICE = (
-    Path(__file__).resolve().parents[2] / "services/backend/messages-dialogues-service"
-)
+SERVICE = Path(__file__).resolve().parents[2] / "services/backend/messages-dialogues-service"
 ROOT = "/api/v1/dialogues"
 
 
@@ -68,8 +66,9 @@ def client_for(session, actor, key):
 
 
 async def seed(session, actor, key):
-    from app.domain.clock import utc_now
     from app.infrastructure.persistence.cassandra.migrations import MigrationRunner
+
+    from app.domain.clock import utc_now
 
     runner = MigrationRunner(session)
     assert [row.version for row in await runner.migrate()] == [1, 2, 3, 4]

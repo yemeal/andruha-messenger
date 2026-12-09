@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 
-from environment import IMAGE_TAG, ROOT, prepare
+from environment import IMAGE_TAG, ROOT, isolated_compose, prepare
 from identity import Suite
 
 
@@ -20,7 +20,7 @@ def main(
 ):
     directory = prepare(custom_identity_credentials=custom_identity_credentials)
     print(f"E2E artifacts: {directory}", flush=True)
-    compose = ["docker", "compose", "-f", str(directory / "compose.json")]
+    compose = isolated_compose(directory)
 
     def command(args, label, *, cwd=ROOT, env=None):
         with (directory / f"{label}.log").open("w", encoding="utf-8") as log:

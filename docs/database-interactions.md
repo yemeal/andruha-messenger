@@ -1,29 +1,16 @@
 # Взаимодействие с БД
 
-Краткая карта реализованных границ Identity, User Profile и Messages.
+| Сервис | Данные и механизм доступа | Миграции и настройки |
+| --- | --- | --- |
+| Identity | Учётные записи, сессии, операции регистрации и outbox в собственном PostgreSQL. Async SQLAlchemy и asyncpg. Valkey используется для кеша идемпотентности | Alembic через async engine и `run_sync`. [README Identity](https://github.com/yemeal/andruha-identity-service) |
+| User Profile | Профили, настройки и идемпотентные записи в собственном PostgreSQL. Async SQLAlchemy и asyncpg. Valkey используется для координации повторов | Alembic через async engine и `run_sync`. [Справка PostgreSQL](https://github.com/yemeal/andruha-user-profile-service/blob/main/docs/postgres-infrastructure.md) |
+| Messages | Диалоги, группы, сообщения, квитанции, история, список, sync, исходы Kafka-команд и outbox в Cassandra | Асинхронный runner и миграции CQL в формате cql-track, V001–V009. [Справка Cassandra](https://github.com/yemeal/andruha-messages-dialogues-service/blob/main/docs/database-interactions.md) |
+| WebSocket Gateway | Valkey координирует соединения и рассылку событий между узлами | [Справка по realtime](https://github.com/yemeal/andruha-websocket-gateway-service/blob/main/docs/realtime.md) |
 
-| Сервис | Хранилище и доступ | Миграции |
-|---|---|---|
-| Identity | Собственный PostgreSQL через async SQLAlchemy/asyncpg; Valkey — отдельное состояние idempotency/cache | Alembic через async engine и `run_sync` |
-| User Profile | Собственный PostgreSQL через async SQLAlchemy/asyncpg; Redis/Valkey — idempotency coordination | Alembic через async engine и `run_sync` |
-| Messages | Cassandra через `execute_async` → asyncio Future → `await`; creation, group membership, Direct/Saved text acceptance, history/list/sync и durable outbox | Собственный async runner, CQL-формат cql-track, V001–V004 |
+Messages определяет доступность аккаунта при создании чата и добавлении участника через [внутренний HTTP API Identity](contracts/identity-internal-accounts-v1.md). Обычные операции переписки используют действующий JWT. Для карточек участников группы Messages обращается к User Profile от имени читателя. При недоступности Profile карточка содержит ID участников.
 
-Messages проверяет регистрацию через защищённый HTTP lookup Identity и не читает
-чужие таблицы. Действующий JWT используется до `exp`; новый чат/добавление
-участника проверяют ACTIVE в Identity. Profile lifecycle не вводит отдельного
-запрета переписки.
+В Messages обращения CQL в прикладном коде и миграциях идут через асинхронный API драйвера. Ограниченный executor выполняет подключение и закрытие сессии Cassandra. Справка Cassandra описывает таблицы, consistency и LWT, таймауты, неоднозначный исход записи, paging, блокировку миграций и `--resume`.
 
-Все CQL runtime и миграций асинхронны. Согласованное исключение — только native
-`connect/shutdown` в ограниченном lifecycle executor. Подключение, таблицы,
-consistency/LWT, timeout и unknown outcome, cancellation, paging, migration lock,
-resume и команды собраны в [полном кратком справочнике Cassandra](../services/backend/messages-dialogues-service/docs/database-interactions.md).
+Readiness Profile проверяет подключение и схему PostgreSQL. Readiness HTTP-роли Messages проверяет Cassandra и схему. При отключении Cassandra liveness Messages продолжает отвечать 200, а readiness и операции чтения возвращают 503. В групповой переписке Messages сохраняет список получателей и прогресс записи outbox. Worker продолжает обработку с сохранённой позиции после перезапуска.
 
-Readiness Profile проверяет БД/schema; недоступность PostgreSQL даёт ready503 и
-business503. Messages business role проверяет Cassandra/schema и использует
-загруженный JWT key ring. При остановке Cassandra readiness и business reads
-дают 503, live остаётся 200. Работают Direct/Saved текст, bounded recovery worker,
-history/list/sync и сохранение outbox envelopes. Kafka publisher/consumer, group
-send/edit/delete/receipts и media/WS остаются незакрытыми карточками backlog.
-
-Проверки текущего Cassandra-этапа: [evidence](verification/andruha-async-cassandra-2026-11-17.json).
-Общий статус: [выполнение backlog](audits/2026-11-15-readiness-implementation.md).
+Результаты проверок находятся в [истории проекта](history.md#аудиты-и-результаты).

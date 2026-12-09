@@ -6,11 +6,11 @@ import secrets
 import subprocess
 import uuid
 
-from environment import ROOT, prepare
+from environment import ROOT, isolated_compose, prepare
 from identity import Suite
 
 
-def run(*, keep=False, m2=False):
+def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=False):
     directory = prepare()
     print(f"Messages E2E artifacts: {directory}", flush=True)
     compose_path = directory / "compose.json"
@@ -23,6 +23,7 @@ def run(*, keep=False, m2=False):
                 "compose",
                 "-f",
                 str(ROOT / "docker-compose.yml"),
+                *(["--profile", "messaging-realtime"] if m4 else []),
                 "config",
                 "--format",
                 "json",
@@ -44,7 +45,7 @@ def run(*, keep=False, m2=False):
         "messages-migrate",
         "messages-dialogues-service",
     ):
-        service = source["services"][name]
+        service = source["services"][name].copy()
         for field in ("networks", "secrets", "configs", "build", "ports"):
             service.pop(field, None)
         if name in ("messages-migrate", "messages-dialogues-service"):
@@ -74,8 +75,13 @@ def run(*, keep=False, m2=False):
             service["ports"] = ["127.0.0.1::8003"]
             service["init"] = True
         config["services"][name] = service
+    m4_secrets = set()
+    if m4:
+        from m4_environment import add_realtime
+
+        m4_secrets = add_realtime(directory, config, source, tag)
     compose_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
-    compose = ["docker", "compose", "-f", str(compose_path)]
+    compose = isolated_compose(directory)
     checks = []
     suite = None
 
@@ -99,23 +105,38 @@ def run(*, keep=False, m2=False):
         )
 
     try:
-        for service in (
+        build_services = [
             "identity-service",
             "user-profile-service",
             "api-gateway",
             "messages-dialogues-service",
-        ):
+        ]
+        if m4:
+            build_services.append("websocket-gateway-service")
+        for service in build_services:
+            image = f"andruha/{service}:{tag}"
+            if use_compose_images:
+                print(f"LOAD {service}", flush=True)
+                command(
+                    [
+                        "docker",
+                        "image",
+                        "tag",
+                        source["services"][service]["image"],
+                        image,
+                    ],
+                    f"image-{service}",
+                )
+                continue
             print(f"BUILD {service}", flush=True)
+            build = source["services"][service]["build"]
+            build_command = ["docker", "build", "--target", build["target"], "-t", image]
+            for name, value in build.get("args", {}).items():
+                build_command.extend(("--build-arg", f"{name}={value}"))
+            for name, value in build.get("additional_contexts", {}).items():
+                build_command.extend(("--build-context", f"{name}={value}"))
             command(
-                [
-                    "docker",
-                    "build",
-                    "--target",
-                    "runtime",
-                    "-t",
-                    f"andruha/{service}:{tag}",
-                    str(ROOT / "services" / "backend" / service),
-                ],
+                [*build_command, build["context"]],
                 f"build-{service}",
             )
         command(
@@ -147,8 +168,37 @@ def run(*, keep=False, m2=False):
                 ],
                 f"migrate-{service}",
             )
+        if m4:
+            from m4_environment import BROKER, EDGE_PEER, set_edge_origins
+
+            command([*compose, "up", "-d", "--wait", BROKER], "m4-broker-start")
+            command(
+                [
+                    *compose,
+                    "exec",
+                    "-T",
+                    BROKER,
+                    "bash",
+                    "/m4-scripts/m4_kafka.sh",
+                    "provision",
+                ],
+                "m4-broker-provision",
+            )
+            command(
+                [*compose, "up", "-d", "--wait", "api-gateway", EDGE_PEER],
+                "m4-edge-start",
+            )
+            edge_urls = [
+                "http://"
+                + subprocess.check_output(
+                    [*compose, "port", name, "8080"], text=True, timeout=30
+                ).strip()
+                for name in ("api-gateway", EDGE_PEER)
+            ]
+            set_edge_origins(compose_path, config, edge_urls)
         command([*compose, "up", "-d", "--wait"], "startup")
         suite = Suite(directory)
+        suite.secrets.update(m4_secrets)
         email_a, user_a = suite.new_user("messages-a")
         email_b, user_b = suite.new_user("messages-b")
         email_c, _ = suite.new_user("messages-outsider")
@@ -316,6 +366,11 @@ def run(*, keep=False, m2=False):
             assert client.get(messages_url + "/health/live").status_code == 200
             assert client.get(messages_url + "/health/ready").status_code == 503
         suite.status(request("GET", path, cookies=b), 503)
+        if m4:
+            from check_messages_m4 import wait_role_health
+            from m4_environment import MESSAGES_KAFKA_ROLES
+
+            wait_role_health(suite, MESSAGES_KAFKA_ROLES, "unhealthy")
         suite.dc("start", "messages-cassandra")
         suite.eventually(
             lambda: request("GET", path, cookies=b).status_code == 200,
@@ -323,6 +378,8 @@ def run(*, keep=False, m2=False):
             timeout=180,
         )
         assert suite.status(request("POST", path, json=send), 200).json() == first
+        if m4:
+            wait_role_health(suite, MESSAGES_KAFKA_ROLES, "healthy")
         check("Cassandra outage gives 503 and recovers without losing accepted text")
         if m2:
             from check_messages_m2 import check_message_changes
@@ -330,24 +387,62 @@ def run(*, keep=False, m2=False):
             check_message_changes(suite)
             check("M2 edit, delete and late replay in Direct, Saved and Group")
 
-        image_id = subprocess.check_output(
-            [
-                "docker",
-                "image",
-                "inspect",
-                f"andruha/messages-dialogues-service:{tag}",
-                "--format",
-                "{{.Id}}",
-            ],
-            text=True,
-        ).strip()
+        if m4:
+            from check_messages_m4 import check_browser, check_realtime
+            from check_messages_group_create import check as check_group_create
+            from check_messages_group_history import check as check_group_history
+            from check_messages_group_leave import check as check_group_leave
+            from check_messages_group_membership import check as check_group_membership
+            from check_messages_group_profile_outage import (
+                check as check_group_profile_outage,
+            )
+            from check_messages_group_remove import check as check_group_remove
+            from check_messages_group_text import check as check_group_text
+            from check_messages_m3 import check as check_receipts
+
+            for label, scenario in (
+                ("create", check_group_create),
+                ("membership", check_group_membership),
+                ("leave", check_group_leave),
+                ("remove", check_group_remove),
+                ("text", check_group_text),
+                ("history", check_group_history),
+                ("Profile outage", check_group_profile_outage),
+            ):
+                scenario(directory)
+                check(f"M1 Group {label} through Gateway")
+            check_receipts(directory)
+            check(
+                "M3 Direct and Group ACK, readers pagination and removal through Gateway"
+            )
+            check_realtime(suite, edge_urls, check)
+            if m4_browser:
+                check_browser(suite, edge_urls, check)
+
+        images = {
+            service: subprocess.check_output(
+                [
+                    "docker",
+                    "image",
+                    "inspect",
+                    f"andruha/{service}:{tag}",
+                    "--format",
+                    "{{.Id}}",
+                ],
+                text=True,
+                timeout=30,
+            ).strip()
+            for service in build_services
+            if m4 or service == "messages-dialogues-service"
+        }
         (directory / "messages-results.json").write_text(
             json.dumps(
                 {
                     "passed": len(checks),
                     "checks": checks,
                     "messages_image": f"andruha/messages-dialogues-service:{tag}",
-                    "messages_image_id": image_id,
+                    "messages_image_id": images["messages-dialogues-service"],
+                    **({"images": images} if m4 else {}),
                 },
                 indent=2,
             ),
@@ -355,21 +450,53 @@ def run(*, keep=False, m2=False):
         )
         return 0
     finally:
-        if suite is not None:
-            suite.executor.shutdown(wait=True)
-        command([*compose, "ps", "--all", "--format", "json"], "containers")
-        command([*compose, "logs", "--no-color"], "all-containers")
-        if not keep:
-            command([*compose, "down", "--volumes"], "cleanup")
-            (directory / "cleanup.json").write_text(
-                json.dumps({"containers_and_volumes_removed": True})
-            )
-        print(f"Messages E2E artifacts: {directory}", flush=True)
+        try:
+            if suite is not None:
+                suite.executor.shutdown(wait=True)
+            command([*compose, "ps", "--all", "--format", "json"], "containers")
+            command([*compose, "logs", "--no-color"], "all-containers")
+            if m4:
+                path = directory / "all-containers.log"
+                output = path.read_text(encoding="utf-8", errors="replace")
+                for secret in suite.secrets if suite is not None else m4_secrets:
+                    if secret:
+                        output = output.replace(secret, "[redacted]")
+                path.write_text(output, encoding="utf-8")
+        finally:
+            if not keep:
+                command([*compose, "down", "--volumes"], "cleanup")
+                (directory / "cleanup.json").write_text(
+                    json.dumps({"containers_and_volumes_removed": True})
+                )
+            print(f"Messages E2E artifacts: {directory}", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--m2", action="store_true")
+    parser.add_argument(
+        "--m4", action="store_true", help="run realtime checks through two WS nodes"
+    )
+    parser.add_argument(
+        "--m4-browser",
+        action="store_true",
+        help="also run Chromium UI-07 (requires --m4)",
+    )
+    parser.add_argument(
+        "--use-compose-images",
+        action="store_true",
+        help="reuse images already built from this checkout",
+    )
     args = parser.parse_args()
-    raise SystemExit(run(keep=args.keep, m2=args.m2))
+    if args.m4_browser and not args.m4:
+        parser.error("--m4-browser requires --m4")
+    raise SystemExit(
+        run(
+            keep=args.keep,
+            m2=args.m2,
+            m4=args.m4,
+            m4_browser=args.m4_browser,
+            use_compose_images=args.use_compose_images,
+        )
+    )
