@@ -19,3 +19,6 @@
 [submodule "services/frontend"]
 	path = services/frontend
 	url = https://github.com/yemeal/andruha-frontend.git
+[submodule "services/link-preview-service"]
+	path = services/backend/link-preview-service
+	url = https://github.com/yemeal/andruha-link-preview-service.git

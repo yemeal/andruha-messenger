@@ -1,0 +1,119 @@
+# Use after docker-compose.yml, docker-compose.yandex.yml and docker-compose.previews.yml.
+x-messaging-client: &messaging-client
+  restart: unless-stopped
+  volumes:
+    - ./.secrets/broker/ca.pem:/run/broker-ca.pem:ro
+  depends_on:
+    messaging-kafka:
+      condition: service_healthy
+
+services:
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Set SITE_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./services/frontend/dist:/srv:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+  api-gateway:
+    restart: unless-stopped
+    ports: !reset []
+    networks: [edge]
+
+  identity-service:
+    restart: unless-stopped
+    environment:
+      AUTH_COOKIE_SECURE: "true"
+      AUTH_TEST_TOKEN_ENDPOINT_ENABLED: "false"
+  identity-registration-reconciler:
+    restart: unless-stopped
+  identity-relay:
+    networks: [identity-events]
+  user-profile-service:
+    restart: unless-stopped
+  object-storage-service:
+    restart: unless-stopped
+  messages-dialogues-service:
+    restart: unless-stopped
+  link-preview-service:
+    restart: unless-stopped
+
+  messages-kafka-consumer:
+    <<: *messaging-client
+    environment:
+      KAFKA_SSL_CA_FILE: /run/broker-ca.pem
+      MESSAGING_COMMAND_RESULT_PUBLISH_ENABLED: "true"
+  messages-outbox-publisher:
+    <<: *messaging-client
+    environment:
+      KAFKA_SSL_CA_FILE: /run/broker-ca.pem
+  websocket-event-dispatcher:
+    <<: *messaging-client
+    environment:
+      KAFKA_SSL_CA_FILE: /run/broker-ca.pem
+  websocket-gateway-service:
+    <<: *messaging-client
+    environment:
+      KAFKA_SSL_CA_FILE: /run/broker-ca.pem
+      WS_ALLOWED_ORIGINS: https://${SITE_DOMAIN:?Set SITE_DOMAIN}
+
+  identity-postgres:
+    restart: unless-stopped
+  profile-postgres:
+    restart: unless-stopped
+  object-storage-postgres:
+    restart: unless-stopped
+  messages-cassandra:
+    restart: unless-stopped
+    environment:
+      MAX_HEAP_SIZE: 1024M
+      HEAP_NEWSIZE: 256M
+  identity-cassandra:
+    profiles: [unused-identity-cassandra]
+  valkey:
+    restart: unless-stopped
+  kafka:
+    restart: unless-stopped
+    networks: !override [identity-events]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+      KAFKA_LOG_RETENTION_HOURS: "72"
+  messaging-kafka:
+    image: apache/kafka:3.9.2
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "/deploy/broker.sh"]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes:
+      - ./deploy/broker.sh:/deploy/broker.sh:ro
+      - ./.secrets/broker:/broker:ro
+      - messaging_data:/var/lib/kafka/data
+    networks: [andruha]
+    healthcheck:
+      test: ["CMD-SHELL", "test -e /tmp/provisioned && /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:19092 --list >/dev/null"]
+      start_period: 120s
+      interval: 30s
+      start_interval: 5s
+      timeout: 12s
+      retries: 5
+
+networks:
+  edge: {}
+  identity-events:
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:
+  messaging_data:

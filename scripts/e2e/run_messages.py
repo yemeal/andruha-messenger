@@ -1,4 +1,4 @@
-"""Verify registered A/B text messaging on a private Identity/Profile/Messages stack."""
+"""Verify messaging through an isolated Identity/Profile/Messages Compose project."""
 
 import argparse
 import json
@@ -10,8 +10,16 @@ from environment import ROOT, isolated_compose, prepare
 from identity import Suite
 
 
-def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=False):
-    directory = prepare()
+def run(
+    *,
+    keep=False,
+    m2=False,
+    m4=False,
+    m4_browser=False,
+    m5=False,
+    use_compose_images=False,
+):
+    directory = prepare(custom_identity_credentials=m5)
     print(f"Messages E2E artifacts: {directory}", flush=True)
     compose_path = directory / "compose.json"
     config = json.loads(compose_path.read_text(encoding="utf-8"))
@@ -66,7 +74,7 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                     "JWT_CLOCK_SKEW_SECONDS": "0",
                 }
             )
-            if m2:
+            if m2 or m5:
                 service["environment"]["MESSAGING_MESSAGE_DELETE_ENABLED"] = "true"
             service["volumes"] = [
                 f"{(directory / 'public.pem').as_posix()}:/run/configs/identity_jwt_public_key:ro",
@@ -80,6 +88,11 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
         from m4_environment import add_realtime
 
         m4_secrets = add_realtime(directory, config, source, tag)
+    media_secrets = set()
+    if m5:
+        from m5_environment import BLOB_STORE, DATABASE, STORAGE, add_media
+
+        media_secrets = add_media(directory, config, source, tag)
     compose_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
     compose = isolated_compose(directory)
     checks = []
@@ -113,6 +126,8 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
         ]
         if m4:
             build_services.append("websocket-gateway-service")
+        if m5:
+            build_services.append(STORAGE)
         for service in build_services:
             image = f"andruha/{service}:{tag}"
             if use_compose_images:
@@ -130,7 +145,14 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                 continue
             print(f"BUILD {service}", flush=True)
             build = source["services"][service]["build"]
-            build_command = ["docker", "build", "--target", build["target"], "-t", image]
+            build_command = [
+                "docker",
+                "build",
+                "--target",
+                build["target"],
+                "-t",
+                image,
+            ]
             for name, value in build.get("args", {}).items():
                 build_command.extend(("--build-arg", f"{name}={value}"))
             for name, value in build.get("additional_contexts", {}).items():
@@ -139,20 +161,26 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                 [*build_command, build["context"]],
                 f"build-{service}",
             )
-        command(
-            [
-                *compose,
-                "up",
-                "-d",
-                "--wait",
-                "identity-postgres",
-                "profile-postgres",
-                "valkey",
-                "kafka",
-                "messages-cassandra",
-            ],
-            "infrastructure",
-        )
+        infrastructure = [
+            "identity-postgres",
+            "profile-postgres",
+            "valkey",
+            "kafka",
+            "messages-cassandra",
+        ]
+        if m5:
+            infrastructure.extend((DATABASE, BLOB_STORE))
+        command([*compose, "up", "-d", "--wait", *infrastructure], "infrastructure")
+        if m5:
+            port = subprocess.check_output(
+                [*compose, "port", BLOB_STORE, "9000"],
+                text=True,
+                timeout=30,
+            ).strip()
+            config["services"][STORAGE]["environment"]["OBJECT_STORAGE_PUBLIC_URL"] = (
+                f"http://{port}"
+            )
+            compose_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
         for service in ("identity-service", "user-profile-service"):
             command(
                 [
@@ -199,6 +227,7 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
         command([*compose, "up", "-d", "--wait"], "startup")
         suite = Suite(directory)
         suite.secrets.update(m4_secrets)
+        suite.secrets.update(media_secrets)
         email_a, user_a = suite.new_user("messages-a")
         email_b, user_b = suite.new_user("messages-b")
         email_c, _ = suite.new_user("messages-outsider")
@@ -388,7 +417,6 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
             check("M2 edit, delete and late replay in Direct, Saved and Group")
 
         if m4:
-            from check_messages_m4 import check_browser, check_realtime
             from check_messages_group_create import check as check_group_create
             from check_messages_group_history import check as check_group_history
             from check_messages_group_leave import check as check_group_leave
@@ -399,6 +427,7 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
             from check_messages_group_remove import check as check_group_remove
             from check_messages_group_text import check as check_group_text
             from check_messages_m3 import check as check_receipts
+            from check_messages_m4 import check_browser, check_realtime
 
             for label, scenario in (
                 ("create", check_group_create),
@@ -419,6 +448,36 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
             if m4_browser:
                 check_browser(suite, edge_urls, check)
 
+        if m5:
+            from check_messages_m5 import check_media
+
+            owner_email, _ = suite.new_user("m5-owner")
+            reader_email, reader_id = suite.new_user("m5-reader")
+            outsider_email, _ = suite.new_user("m5-outsider")
+            media_owner, media_reader, media_outsider = (
+                suite.login(email)
+                for email in (owner_email, reader_email, outsider_email)
+            )
+            media_direct = suite.status(
+                request(
+                    "POST",
+                    "/api/v1/dialogues/direct",
+                    cookies=media_owner,
+                    json={"peerId": reader_id},
+                ),
+                201,
+            ).json()["dialog"]["dialogId"]
+            check_media(
+                suite,
+                check,
+                media_owner,
+                media_reader,
+                media_outsider,
+                media_direct,
+                reader_id,
+                ws_origin=edge_urls[0] if m4 else None,
+            )
+
         images = {
             service: subprocess.check_output(
                 [
@@ -433,7 +492,7 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                 timeout=30,
             ).strip()
             for service in build_services
-            if m4 or service == "messages-dialogues-service"
+            if m4 or m5 or service == "messages-dialogues-service"
         }
         (directory / "messages-results.json").write_text(
             json.dumps(
@@ -442,7 +501,7 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                     "checks": checks,
                     "messages_image": f"andruha/messages-dialogues-service:{tag}",
                     "messages_image_id": images["messages-dialogues-service"],
-                    **({"images": images} if m4 else {}),
+                    **({"images": images} if m4 or m5 else {}),
                 },
                 indent=2,
             ),
@@ -455,10 +514,12 @@ def run(*, keep=False, m2=False, m4=False, m4_browser=False, use_compose_images=
                 suite.executor.shutdown(wait=True)
             command([*compose, "ps", "--all", "--format", "json"], "containers")
             command([*compose, "logs", "--no-color"], "all-containers")
-            if m4:
+            if m4 or m5:
                 path = directory / "all-containers.log"
                 output = path.read_text(encoding="utf-8", errors="replace")
-                for secret in suite.secrets if suite is not None else m4_secrets:
+                for secret in (
+                    suite.secrets if suite is not None else m4_secrets | media_secrets
+                ):
                     if secret:
                         output = output.replace(secret, "[redacted]")
                 path.write_text(output, encoding="utf-8")
@@ -475,6 +536,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--m2", action="store_true")
+    parser.add_argument(
+        "--m5",
+        action="store_true",
+        help="verify uploads and attachments with real MinIO",
+    )
     parser.add_argument(
         "--m4", action="store_true", help="run realtime checks through two WS nodes"
     )
@@ -497,6 +563,7 @@ if __name__ == "__main__":
             m2=args.m2,
             m4=args.m4,
             m4_browser=args.m4_browser,
+            m5=args.m5,
             use_compose_images=args.use_compose_images,
         )
     )

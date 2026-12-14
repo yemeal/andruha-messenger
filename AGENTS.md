@@ -9,3 +9,9 @@
 - In an audit, report findings and an approval-ready plan before changing implementation. Directly requested implementation work may proceed within its authorized scope.
 - Distinguish unit tests, integration tests, and checks that were not run. Keep intentional failing TDD exercises when requested.
 - Read the target service's AGENTS.md before service work. When updating agent instructions, use docs/agent-guidelines/AGENTS.md as the shared source and docs/agent-guidelines/README.md for adaptation rules; service copies remain self-contained.
+
+## Хранилище медиа
+
+- Для интеграционных, сквозных и ручных тестов используй изолированный MinIO со своими ключами, бакетом и БД. Не обращайся к платному Yandex Object Storage из тестов, CI или пробных загрузок. Не подключай к ним облачный файл Compose и рабочие секреты.
+- Для приложения за Cloudflare используй приватный бакет через `docker-compose.yandex.yml` и локальный `.secrets/yandex-storage.env`. Передача файлов идёт по подписанным ссылкам напрямую. Не выводи ключи, полный Compose config или подписанные URL в логи.
+- Перенос или удаление данных, изменения IAM, CORS и политик бакета выполняй только в явно согласованных границах. Инструкция по запуску и смене хранилища — [docs/yandex-storage.md](docs/yandex-storage.md).

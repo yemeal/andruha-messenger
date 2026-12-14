@@ -38,7 +38,7 @@
     },
     "attachments": {
       "type": "array",
-      "maxItems": 4,
+      "maxItems": 10,
       "items": {
         "type": "object",
         "required": [
