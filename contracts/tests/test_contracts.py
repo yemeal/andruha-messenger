@@ -110,6 +110,36 @@ class ContractTests(unittest.TestCase):
                         continue
                     self.assertRegex(key, CAMEL_CASE)
 
+    def test_album_limit_in_command_and_recipient_event(self) -> None:
+        command = load_json(
+            CONTRACTS_ROOT / "examples/messaging/message-send.v1/valid/message-send.json"
+        )
+        event = load_json(
+            CONTRACTS_ROOT / "examples/messaging/message-created.v1/valid/message-created.json"
+        )
+        template = event["payload"]["message"]["attachments"][0]
+        for count in (10, 11):
+            ids = [f"019c4000-0000-7000-8000-{i:012d}" for i in range(10, 10 + count)]
+            command["payload"]["attachmentIds"] = ids
+            event["payload"]["message"]["attachments"] = [
+                {**template, "objectId": object_id} for object_id in ids
+            ]
+            for name, document in (
+                ("messaging/message-send.v1", command),
+                ("messaging/message-created.v1", event),
+            ):
+                with self.subTest(contract=name, count=count):
+                    validator = Draft202012Validator(
+                        self.schemas[CONTRACTS_ROOT / EXAMPLE_SCHEMAS[name]],
+                        format_checker=FormatChecker(),
+                        registry=self.registry,
+                    )
+                    errors = list(validator.iter_errors(document))
+                    self.assertEqual(
+                        [] if count == 10 else ["maxItems"],
+                        [error.validator for error in errors],
+                    )
+
     def test_valid_examples_are_accepted(self) -> None:
         for example_root, schema_relative in EXAMPLE_SCHEMAS.items():
             schema = self.schemas[CONTRACTS_ROOT / schema_relative]

@@ -1,0 +1,39 @@
+# Опциональное дополнение к docker-compose.yml. Нет опубликованных портов.
+services:
+  messages-dialogues-service:
+    environment:
+      MESSAGING_LINK_PREVIEW_URL: http://link-preview-service:8006
+      MESSAGING_LINK_PREVIEW_SERVICE_TOKEN: ${LINK_PREVIEW_SERVICE_TOKEN:?set a dedicated preview credential}
+    networks:
+      - preview-api
+
+  link-preview-service:
+    image: ${LINK_PREVIEW_IMAGE:-andruha/link-preview-service:0.1.0}
+    build:
+      context: ./services/backend/link-preview-service
+      args:
+        PYTHON_IMAGE: ${LINK_PREVIEW_PYTHON_IMAGE:-python:3.14-slim-bookworm}
+        UV_IMAGE: ${LINK_PREVIEW_UV_IMAGE:-ghcr.io/astral-sh/uv:0.12.17}
+    environment:
+      LINK_PREVIEW_SERVICE_TOKEN: ${LINK_PREVIEW_SERVICE_TOKEN:?set a dedicated preview credential}
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8006/health/ready', timeout=2).read()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    networks:
+      - preview-api
+      - preview-egress
+
+networks:
+  preview-api:
+    internal: true
+  preview-egress: {}

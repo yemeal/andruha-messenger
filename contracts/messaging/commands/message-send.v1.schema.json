@@ -55,7 +55,7 @@
             },
             "attachmentIds": {
               "type": "array",
-              "maxItems": 4,
+              "maxItems": 10,
               "uniqueItems": true,
               "items": {
                 "type": "string",

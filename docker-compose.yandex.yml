@@ -1,0 +1,26 @@
+# Подключается дополнительно к docker-compose.yml. См. docs/yandex-storage.md.
+services:
+  object-storage-service:
+    environment:
+      DEV_LOGS: "false"
+      OBJECT_STORAGE_CREATE_BUCKET: "false"
+      OBJECT_STORAGE_S3_ENDPOINT: https://storage.yandexcloud.net
+      OBJECT_STORAGE_PUBLIC_URL: https://storage.yandexcloud.net
+      OBJECT_STORAGE_S3_REGION: ru-central1
+      OBJECT_STORAGE_BUCKET: ${YANDEX_STORAGE_BUCKET:?Set YANDEX_STORAGE_BUCKET}
+      OBJECT_STORAGE_S3_ACCESS_KEY: ${OBJECT_STORAGE_S3_ACCESS_KEY:?Configure the uploader}
+      OBJECT_STORAGE_S3_SECRET_KEY: ${OBJECT_STORAGE_S3_SECRET_KEY:?Configure the uploader}
+      OBJECT_STORAGE_S3_READ_ACCESS_KEY: ${OBJECT_STORAGE_S3_READ_ACCESS_KEY:?Configure the viewer}
+      OBJECT_STORAGE_S3_READ_SECRET_KEY: ${OBJECT_STORAGE_S3_READ_SECRET_KEY:?Configure the viewer}
+    # /health/ready выполняет HEAD бакета. После старта опрашиваем реже.
+    healthcheck:
+      interval: 5m
+      start_period: 30s
+      start_interval: 3s
+      timeout: 6s
+      retries: 3
+    depends_on: !override
+      object-storage-postgres:
+        condition: service_healthy
+  minio:
+    profiles: [local-minio]

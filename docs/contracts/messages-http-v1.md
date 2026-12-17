@@ -10,7 +10,7 @@ Messages проверяет Identity RS256 JWT: `typ`, `kid`, issuer, audience, 
 | `POST /api/v1/dialogues/direct` | `{ "peerId": "uuid" }`; 201 при создании, 200 при повторе. A–B/B–A возвращают один `dialog.dialogId`. |
 | `POST /api/v1/dialogues/saved` | Saved текущего пользователя, 201/200. |
 | `GET /api/v1/dialogues/` | Карточки, `items`, `nextCursor`; `cursor`, `limit=1..100`, default 50. Порядок первого добавления диалога пользователю, по возрастанию. |
-| `GET /api/v1/dialogues/{dialogId}` | Карточка доступного диалога. Для группы параметр `view=groups-v1` добавляет состав, метаданные и видимые профили. |
+| `GET /api/v1/dialogues/{dialogId}` | Карточка доступного диалога. Для группы `view=groups-v1` добавляет состав, метаданные и видимые профили. `includeProfiles=false` оставляет массив `profiles` пустым. |
 | `POST /api/v1/dialogues/{dialogId}/messages` | `{ "clientMessageId": "uuidv7", "text": "Привет" }`; 200 и сохранённое `message`. |
 | `GET /api/v1/dialogues/{dialogId}/messages` | История по позиции по возрастанию: `items`, `nextCursor`; `cursor`, `limit`. |
 | `GET /api/v1/dialogues/{dialogId}/messages/{messageId}` | Одно сохранённое сообщение. |
@@ -20,6 +20,9 @@ Messages проверяет Identity RS256 JWT: `typ`, `kid`, issuer, audience, 
 
 HTTP message содержит `messageId`, `dialogId`, `senderId`, `clientMessageId`,
 `text`, `attachmentIds`, `position`, `version`, `sentAt`, `editedAt`, `isEdited`.
+У сообщений с проверенными вложениями дополнительно возвращается `attachments`
+с сохранёнными метаданными в том же порядке, что и `attachmentIds`.
+[Контракт вложений и аватаров](messages-media-v1.md)
 Этот HTTP snapshot отделён от существующих Kafka schemas v1. Запрос отправки
 принимает текст. OpenAPI доступен на `/openapi.json` Messages.
 
@@ -201,6 +204,11 @@ Group остаётся в представлении `groups-v1` с провер
 объект `group` с текущими названием, владельцем, составом и версией. Это представление
 включает Direct, Saved и доступные группы. Список сохраняет порядок первого
 добавления, а sync включает `group.created` с идентификатором группы.
+
+`group.lastMemberAddedAt` содержит время последнего подтверждённого приглашения,
+если оно записано. Клиент сортирует карточки по самому позднему времени из
+создания, последнего сообщения и приглашения. Редактирование метаданных или
+исключение участника не обновляют отметку приглашения.
 Курсор привязан к представлению. Пустая отфильтрованная страница может иметь
 продолжение. Старые клиенты получают исходное представление Direct/Saved.
 

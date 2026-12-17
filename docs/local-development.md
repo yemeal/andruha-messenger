@@ -17,7 +17,13 @@ cd andruha-messenger
 
 ## Ключи и конфигурация
 
+Базовый Compose использует MinIO. Скрипт `scripts/start-cloudflare.ps1` подключает [Yandex Object Storage](yandex-storage.md) при наличии локального `.secrets/yandex-storage.env`. Для тестов используйте отдельное окружение с MinIO. Если рабочая БД уже связана с облачным бакетом, запускайте её с тем же файлом Compose для Yandex.
+
 Из корня Andruha создайте `.env` на основе [примера](../.env.example). Identity использует пару ключей RSA для JWT и 32-байтный ключ шифрования replay-кэша. Messages использует свой постоянный 32-байтный ключ для курсоров истории и синхронизации.
+
+Для присутствия в чатах задайте отдельный `PROFILE_PRESENCE_TOKEN`. При обновлении существующей БД User Profile примените `alembic upgrade head` через контейнер сервиса до запуска новой версии. Для отладки интерфейса откройте [образцы дизайн-бука](../services/frontend/docs/design-book/index.html#presence-indicator).
+
+После запуска обновлённого стека восстановите историю старых профилей через `python scripts/backfill-presence.py`. Для другого имени проекта Compose передайте `--project-name`. Скрипт читает подтверждённое время входа или обновления сессии из Identity и отправляет отметки через пакетный API User Profile. Повторный запуск пропускает профили с заполненным временем.
 
 ```bash
 test -e .env || cp .env.example .env

@@ -220,6 +220,7 @@ services:
       JWT_ISSUER: andruha-identity-service
       JWT_AUDIENCE: andruha-user-profile-service
       INTERNAL_API_TOKEN: ${PROFILE_PROVISIONING_TOKEN:-profile-provisioning-local-only}
+      INTERNAL_API_PRESENCE_TOKEN: ${PROFILE_PRESENCE_TOKEN:-}
     expose:
       - "8002"
     configs:
@@ -256,6 +257,8 @@ services:
       MESSAGING_GROUP_LIFECYCLE_EVENTS_ENABLED: ${MESSAGING_GROUP_LIFECYCLE_EVENTS_ENABLED:-true}
       MESSAGING_IDENTITY_URL: http://identity-service:8001
       MESSAGING_IDENTITY_SERVICE_TOKEN: ${IDENTITY_INTERNAL_API_TOKEN:-identity-internal-local-only}
+      MESSAGING_OBJECT_STORAGE_URL: ${MESSAGING_OBJECT_STORAGE_URL-http://object-storage-service:8005}
+      MESSAGING_OBJECT_STORAGE_SERVICE_TOKEN: ${OBJECT_STORAGE_SERVICE_TOKEN:-object-storage-local-only}
       MESSAGING_CURSOR_KEY_FILE: /run/secrets/messages_cursor_key
       JWT_PUBLIC_KEYS: '{"identity-v1":"/run/configs/identity_jwt_public_key"}'
       JWT_ISSUER: andruha-identity-service
@@ -320,6 +323,8 @@ services:
       SERVICE_NAME: andruha-messages-kafka-consumer
       MESSAGING_RECEIPT_WRITES_ENABLED: ${MESSAGING_RECEIPT_WRITES_ENABLED:-false}
       MESSAGING_SEND_REJECTION_SYNC_ENABLED: ${MESSAGING_SEND_REJECTION_SYNC_ENABLED:-false}
+      MESSAGING_OBJECT_STORAGE_URL: ${MESSAGING_OBJECT_STORAGE_URL-http://object-storage-service:8005}
+      MESSAGING_OBJECT_STORAGE_SERVICE_TOKEN: ${OBJECT_STORAGE_SERVICE_TOKEN:-object-storage-local-only}
       KAFKA_SASL_USERNAME: ${MESSAGES_CONSUMER_KAFKA_SASL_USERNAME:-}
       KAFKA_SASL_PASSWORD: ${MESSAGES_CONSUMER_KAFKA_SASL_PASSWORD:-}
     healthcheck:
@@ -341,7 +346,10 @@ services:
       JWT_ISSUER: andruha-identity-service
       WS_VALKEY_URL: ${WS_VALKEY_URL:-redis://valkey:6379}
       WS_MESSAGES_BASE_URL: ${WS_MESSAGES_BASE_URL-http://messages-dialogues-service:8003}
+      WS_PROFILE_BASE_URL: http://user-profile-service:8002
+      WS_PROFILE_PRESENCE_TOKEN: ${PROFILE_PRESENCE_TOKEN:-}
       MESSAGING_RECEIPT_WRITES_ENABLED: ${MESSAGING_RECEIPT_WRITES_ENABLED:-false}
+      WS_MESSAGE_ATTACHMENTS_ENABLED: ${WS_MESSAGE_ATTACHMENTS_ENABLED:-true}
       WS_KAFKA_BOOTSTRAP_SERVERS: ${WS_KAFKA_BOOTSTRAP_SERVERS:-}
       KAFKA_SASL_USERNAME: ${WS_KAFKA_SASL_USERNAME:-}
       KAFKA_SASL_PASSWORD: ${WS_KAFKA_SASL_PASSWORD:-}
@@ -397,8 +405,29 @@ services:
       DEV_LOGS: ${DEV_LOGS:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       MUTE_LOGGERS: ${MUTE_LOGGERS:-uvicorn.access}
+      OBJECT_STORAGE_ENABLED: "true"
+      OBJECT_STORAGE_INITIALIZE: ${OBJECT_STORAGE_INITIALIZE:-true}
+      OBJECT_STORAGE_POSTGRES_HOST: object-storage-postgres
+      OBJECT_STORAGE_POSTGRES_USER: ${OBJECT_STORAGE_POSTGRES_USER:-andruha_object_storage}
+      OBJECT_STORAGE_POSTGRES_PASSWORD: ${OBJECT_STORAGE_POSTGRES_PASSWORD:-object-storage-local-only}
+      OBJECT_STORAGE_POSTGRES_DB: ${OBJECT_STORAGE_POSTGRES_DB:-andruha_object_storage}
+      OBJECT_STORAGE_S3_ENDPOINT: http://minio:9000
+      OBJECT_STORAGE_PUBLIC_URL: ${OBJECT_STORAGE_PUBLIC_URL:-http://127.0.0.1:${MINIO_HOST_PORT:-9000}}
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-andruha-media}
+      OBJECT_STORAGE_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-andruha-local}
+      OBJECT_STORAGE_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-local-only}
+      OBJECT_STORAGE_SERVICE_TOKEN: ${OBJECT_STORAGE_SERVICE_TOKEN:-object-storage-local-only}
+      JWT_PUBLIC_KEYS: '{"identity-v1":"/run/configs/identity_jwt_public_key"}'
     expose:
       - "8005"
+    configs:
+      - source: identity_jwt_public_key
+        target: /run/configs/identity_jwt_public_key
+    depends_on:
+      object-storage-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     healthcheck:
       test: *python-http-health-test
       interval: 10s
@@ -559,8 +588,10 @@ services:
       - andruha
 
   minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    image: ghcr.io/projekt-manager-org/minio:RELEASE.2025-09-07T16-13-09Z@sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2
     command: ["server", "/data"]
+    ports:
+      - "${MINIO_BIND_ADDRESS:-127.0.0.1}:${MINIO_HOST_PORT:-9000}:9000"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-andruha-local}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-local-only}
