@@ -1,0 +1,39 @@
+name: Release promotion
+on:
+  pull_request:
+    branches: [prod]
+permissions:
+  contents: read
+jobs:
+  promotion:
+    name: Release promotion
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require promotion from the same repository
+        env:
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          test "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY"
+          test "$HEAD_BRANCH" = dev || test "$HEAD_BRANCH" = automation/service-revisions-prod || test "$HEAD_BRANCH" = automation/promote-root-prod
+      - uses: actions/checkout@v7
+        if: github.head_ref == 'automation/service-revisions-prod' || github.head_ref == 'automation/promote-root-prod'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require only submodule revision changes from the release bot
+        if: github.head_ref == 'automation/service-revisions-prod'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -Eeuo pipefail
+          git diff --raw --no-renames "$BASE_SHA...$HEAD_SHA" | awk '$1 != ":160000" || $2 != "160000" || $5 != "M" {exit 1}'
+      - name: Require promoted root code to match dev except for gitlinks
+        if: github.head_ref == 'automation/promote-root-prod'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -Eeuo pipefail
+          git merge-base --is-ancestor origin/dev "$HEAD_SHA"
+          git diff --raw --no-renames origin/dev "$HEAD_SHA" | awk '$1 != ":160000" || $2 != "160000" || $5 != "M" {exit 1}'

@@ -2,9 +2,9 @@ name: Integration
 
 on:
   pull_request:
+    branches: [dev, prod]
   push:
-    branches:
-      - main
+    branches: [dev, prod]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: integration-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.12"
@@ -25,6 +25,7 @@ env:
   BUILD_ARTIFACT_RETENTION_DAYS: "1"
   COMPOSE_PROJECT_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
   ANDRUHA_NETWORK_NAME: andruha-ci-${{ github.run_id }}-${{ github.run_attempt }}
+  LINK_PREVIEW_SERVICE_TOKEN: isolated-ci-preview-only
 
 jobs:
   secret-scan:
@@ -80,16 +81,18 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: Validate Compose model
-        run: docker compose config --quiet
+        run: docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml config --quiet
+      - name: Validate source-free production model
+        run: python -m unittest discover -s scripts/ci -p 'test_*.py'
       - name: Build all application images
-        run: docker compose build
+        run: docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml --profile messaging-realtime build
       - name: Export built application images
         run: |
           set -Eeuo pipefail
           artifact_dir="${RUNNER_TEMP}/compose-build"
           mkdir -p "${artifact_dir}"
 
-          docker compose config --format json \
+          docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml --profile messaging-realtime config --format json \
             | jq --exit-status --raw-output '.services[] | select(.build) | .image | strings' \
             | sort --unique > "${artifact_dir}/compose-images.txt"
           mapfile -t images < "${artifact_dir}/compose-images.txt"
@@ -201,11 +204,15 @@ jobs:
         services/backend/api-gateway/nginx.conf
         services/backend/api-gateway/proxy-common.conf
         services/backend/identity-service/src/app
+        services/backend/link-preview-service/src/app
         services/backend/messages-dialogues-service/src/app
         services/backend/object-storage-service/src/app
         services/backend/user-profile-service/src/app
         services/backend/websocket-gateway-service/src
         services/frontend/src
+        deploy/receive-release.py
+        deploy/render-release.py
+        scripts/ci/service_revisions.py
 
   image-scan:
     name: SCA (Trivy)
@@ -252,6 +259,10 @@ jobs:
               continue
             fi
 
+            if ! jq -e 'all(.Results[]?; ((.Secrets // []) | length) == 0)' "${raw_report}" >/dev/null; then
+              echo "::error::Image secret scan failed for ${image}"
+              exit_code=1
+            fi
             if ! trivy image --image-src docker --scanners vuln \
               --pkg-types os,library --severity "${IMAGE_SCAN_SEVERITY}" \
               --ignore-unfixed --exit-code 1 --skip-db-update --timeout "${IMAGE_SCAN_TIMEOUT}" \
@@ -306,8 +317,9 @@ jobs:
       - name: Load built image
         run: docker image load --input "${RUNNER_TEMP}/image/application-images.tar"
       - name: Start application-only topology
-        run: docker compose up --detach --no-build --wait --wait-timeout 180 api-gateway identity-service user-profile-service
-          messages-dialogues-service websocket-gateway-service object-storage-service
+        run: docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml
+          up --detach --no-build --wait --wait-timeout 240 api-gateway identity-service user-profile-service
+          messages-dialogues-service websocket-gateway-service object-storage-service link-preview-service web
       - name: Verify public gateway health
         run: |
           set -Eeuo pipefail
@@ -327,12 +339,21 @@ jobs:
             --output "${ready_body}" \
             http://127.0.0.1:8080/health/ready
           grep --quiet '"status":"ready"' "${ready_body}"
+      - name: Verify the packaged frontend through Caddy
+        run: |
+          set -Eeuo pipefail
+          curl --retry 10 --retry-all-errors --retry-delay 2 --fail --silent --show-error --insecure \
+            https://localhost:18443/health/ready | grep -q '"status":"ready"'
+          html=$(curl --fail --silent --show-error --insecure https://localhost:18443/app)
+          asset=$(printf '%s' "$html" | grep -oE '/assets/[A-Za-z0-9_.-]+\.js' | head -n 1)
+          test -n "$asset"
+          curl --fail --silent --show-error --insecure "https://localhost:18443$asset" -o /dev/null
       - name: Show service state
         if: always()
-        run: docker compose ps
+        run: docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml ps
       - name: Remove disposable CI stack
         if: always()
-        run: docker compose down --volumes --remove-orphans
+        run: docker compose -f docker-compose.yml -f docker-compose.previews.yml -f docker-compose.release-build.yml down --volumes --remove-orphans
 
   messaging-m4:
     name: Messaging M4 E2E
@@ -385,6 +406,12 @@ jobs:
             ${{ runner.temp }}/andruha-identity-e2e-*/messages-results.json
             ${{ runner.temp }}/andruha-identity-e2e-*/m4-results.json
             ${{ runner.temp }}/andruha-identity-e2e-*/cleanup.json
+            ${{ runner.temp }}/andruha-identity-e2e-*/infrastructure.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/m4-broker-start.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/m4-edge-start.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/messages-start.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/messages-migrate.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/startup.log
           retention-days: ${{ env.REPORT_RETENTION_DAYS }}
 
   messaging-client:
@@ -411,10 +438,49 @@ jobs:
       - name: Check TypeScript
         run: npm run typecheck
 
+  service-ci:
+    name: Verify service CI
+    permissions:
+      contents: read
+      actions: read
+    if: github.event_name == 'pull_request' || github.ref_name == 'dev' || github.ref_name == 'prod'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require CI for the exact pinned service revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: python scripts/ci/service_revisions.py verify "$RELEASE_BRANCH"
+
+  link-preview-checks:
+    name: Link preview quality and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/backend/link-preview-service
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: python -m pip install uv==0.12.17
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked ty check
+      - run: uv run --locked pytest
+
   # Required by the main branch ruleset.
   compose-summary:
     name: Compose build and smoke test
-    needs: [compose-build, sast, image-scan, compose, messaging-m4, messaging-client]
+    needs: [compose-build, sast, image-scan, compose, messaging-m4, messaging-client, link-preview-checks, service-ci]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -425,3 +491,93 @@ jobs:
         env:
           CI_RESULTS: ${{ toJSON(needs) }}
         run: jq --exit-status 'length > 0 and all(.[]; .result == "success")' <<< "${CI_RESULTS}"
+
+  publish:
+    name: Publish verified application images
+    needs: [compose-summary, service-ci]
+    if: github.ref == 'refs/heads/prod' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: application-images
+          path: ${{ runner.temp }}/image
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Publish the checked images and render deployment configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/prod" --jq .object.sha)" = "$GITHUB_SHA"
+          release_id="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          bash deploy/publish-images.sh "$RUNNER_TEMP/image" "$RUNNER_TEMP/release" "$release_id"
+      - name: Upload source-free release descriptor
+        uses: actions/upload-artifact@v7
+        with:
+          name: production-release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  deploy:
+    name: Deploy ndruha.ru
+    needs: publish
+    if: vars.PRODUCTION_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: https://ndruha.ru
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: production-release
+          path: ${{ runner.temp }}/release
+      - name: Apply the verified release over SSH
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SSH_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+          SSH_USER: ${{ vars.PRODUCTION_SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/prod" --jq .object.sha)" = "$GITHUB_SHA"
+          test -n "$SSH_PRIVATE_KEY" && test -n "$SSH_KNOWN_HOSTS"
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          release_id="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          release_dir="$RUNNER_TEMP/release"
+          test "$(cat "$release_dir/release-id")" = "$release_id"
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/deploy-key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/deploy-known-hosts"
+          trap 'rm -f "$RUNNER_TEMP/deploy-key" "$RUNNER_TEMP/deploy-known-hosts"' EXIT
+          options=(-i "$RUNNER_TEMP/deploy-key" -o "UserKnownHostsFile=$RUNNER_TEMP/deploy-known-hosts" -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=15)
+          target="$SSH_USER@$SSH_HOST"
+          {
+            printf '%s\n' "$GH_TOKEN"
+            jq -cn --rawfile compose "$release_dir/compose.json" \
+              --rawfile images "$release_dir/images.json" \
+              --rawfile broker "$release_dir/broker.sh" \
+              --rawfile script "$release_dir/apply-release.sh" \
+              --rawfile id "$release_dir/release-id" \
+              '{"compose.json":$compose,"images.json":$images,"broker.sh":$broker,"apply-release.sh":$script,"release-id":$id}'
+          } | ssh "${options[@]}" "$target" "deploy $release_id $GITHUB_ACTOR"
+      - name: Verify public readiness from GitHub runner
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 3 --max-time 10 https://ndruha.ru/health/ready | grep -q '"status":"ready"'

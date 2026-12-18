@@ -1,0 +1,96 @@
+name: Update service revisions
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  repository_dispatch:
+    types: [service-ci-passed]
+  workflow_dispatch:
+    inputs:
+      promote_root_to_prod:
+        description: Promote verified root configuration from dev to prod
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: service-revisions
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && vars.RELEASE_BOT_APP_ID != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJSON(inputs.promote_root_to_prod && '["prod"]' || '["dev","prod"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get narrowly scoped release bot token
+        id: bot
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Checkout target branch and pinned services
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.promote_root_to_prod && 'dev' || matrix.branch }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Update verified service revisions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BRANCH: ${{ matrix.branch }}
+        run: python scripts/ci/service_revisions.py update "$RELEASE_BRANCH"
+      - name: Create or refresh the automatic integration PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_SLUG: ${{ steps.bot.outputs.app-slug }}
+          RELEASE_BRANCH: ${{ matrix.branch }}
+          PROMOTE_ROOT: ${{ inputs.promote_root_to_prod }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          branch="automation/service-revisions-$RELEASE_BRANCH"
+          if [[ $PROMOTE_ROOT == true ]]; then
+            branch=automation/promote-root-prod
+            git fetch --no-tags origin prod
+            if git diff --quiet FETCH_HEAD && git diff --cached --quiet; then
+              exit 0
+            fi
+          elif git diff --cached --quiet; then
+            exit 0
+          fi
+          gh auth setup-git
+          git config user.name "$BOT_SLUG[bot]"
+          bot_id=$(gh api "/users/$BOT_SLUG%5Bbot%5D" --jq .id)
+          git config user.email "$bot_id+$BOT_SLUG[bot]@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
+          tree=$(git write-tree)
+          old=$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)
+          if [[ -n "$old" ]]; then
+            git fetch --no-tags origin "refs/heads/$branch"
+          fi
+          if [[ -z "$old" || $(git rev-parse "$old^{tree}") != "$tree" || $(git rev-parse "$old^1") != "$base" ]]; then
+            if ! git diff --cached --quiet; then
+              git commit -m 'chore: update verified service revisions'
+            fi
+            git push "--force-with-lease=refs/heads/$branch:$old" origin "HEAD:refs/heads/$branch"
+          fi
+          pr=$(gh pr list --head "$branch" --base "$RELEASE_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -z "$pr" ]]; then
+            pr=$(gh pr create --head "$branch" --base "$RELEASE_BRANCH" \
+              --title 'chore: update verified service revisions' \
+              --body 'Automatically advances submodules to CI-verified revisions of the corresponding release branch. Integration CI must pass before merge.')
+          fi
+          if [[ $RELEASE_BRANCH == prod ]]; then
+            gh pr merge "$pr" --auto --merge
+          else
+            gh pr merge "$pr" --auto --squash
+          fi
