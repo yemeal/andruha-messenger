@@ -186,7 +186,7 @@ def add_realtime(directory, config, source, tag):
 
     for name in MESSAGES_KAFKA_ROLES:
         services[name]["environment"]["KAFKA_BOOTSTRAP_SERVERS"] = f"{BROKER}:29092"
-        services[name]["healthcheck"].update(interval="3s", retries=3)
+        services[name]["healthcheck"].update(interval="3s", retries=3, start_period="45s")
     services["messages-kafka-consumer"]["environment"].update(
         KAFKA_COMMAND_GROUP_ID="m4-messages-commands",
         MESSAGING_RECEIPT_WRITES_ENABLED="true",
@@ -208,7 +208,7 @@ def add_realtime(directory, config, source, tag):
         "interval": "3s",
         "timeout": "3s",
         "retries": 3,
-        "start_period": "5s",
+        "start_period": "30s",
     }
     ws["volumes"].append(
         f"{(directory / 'public.pem').as_posix()}:/run/configs/identity_jwt_public_key:ro"
