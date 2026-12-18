@@ -1,4 +1,12 @@
+{
+	# Compose publishes TCP only. Do not send clients to an unreachable QUIC port.
+	servers {
+		protocols h1 h2
+	}
+}
+
 www.{$SITE_DOMAIN} {
+	header Alt-Svc clear
 	redir https://{$SITE_DOMAIN}{uri} permanent
 }
 
@@ -7,6 +15,7 @@ www.{$SITE_DOMAIN} {
 	header {
 		-X-Powered-By
 		-Server
+		Alt-Svc clear
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
