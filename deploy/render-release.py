@@ -24,11 +24,19 @@ def render(images, release_id):
     if not all(IMAGE.fullmatch(image) for image in images.values()):
         raise ValueError("All application images must be GHCR digests")
 
-    command = ["docker", "compose", "-p", "andruha", "--profile", "messaging-realtime"]
+    compose_files = []
     for path in COMPOSE_FILES:
-        command.extend(("-f", path))
-    command.extend(("config", "--no-interpolate", "--no-env-resolution", "--no-path-resolution", "--format", "json"))
-    model = json.loads(subprocess.check_output(command, cwd=ROOT, encoding="utf-8"))
+        compose_files.extend(("-f", path))
+    model = json.loads(subprocess.check_output(
+        [
+            "docker", "compose", "-p", "andruha", "--profile", "messaging-realtime",
+            *compose_files,
+            "config", "--no-interpolate", "--no-env-resolution", "--no-path-resolution",
+            "--format", "json",
+        ],
+        cwd=ROOT,
+        encoding="utf-8",
+    ))
     model = {name: value for name, value in model.items() if not name.startswith("x-")}
 
     used = set()

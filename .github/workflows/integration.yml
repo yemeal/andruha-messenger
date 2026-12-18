@@ -391,12 +391,14 @@ jobs:
           npm exec -- playwright-core install --with-deps chromium
       - name: Validate realtime profile
         working-directory: services/backend/identity-service
-        run: uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m4.py -v
-      - name: Check public messaging and browser reconnect through two WebSocket gateways
+        run: |
+          uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m4.py -v
+          uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m5.py -v
+      - name: Check messaging, browser reconnect and isolated media uploads
         working-directory: services/backend/identity-service
         env:
           TMPDIR: ${{ runner.temp }}
-        run: uv run --locked python ../../../scripts/e2e/run_messages.py --m4 --m2 --m4-browser --use-compose-images
+        run: uv run --locked python ../../../scripts/e2e/run_messages.py --m4 --m2 --m4-browser --m5 --use-compose-images
       - name: Upload M4 results
         if: always()
         uses: actions/upload-artifact@v7
