@@ -10,6 +10,8 @@ services:
   link-preview-service:
     image: ${LINK_PREVIEW_IMAGE:-andruha/link-preview-service:0.1.0}
     build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
       context: ./services/backend/link-preview-service
       args:
         PYTHON_IMAGE: ${LINK_PREVIEW_PYTHON_IMAGE:-python:3.14-slim-bookworm}

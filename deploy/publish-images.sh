@@ -16,10 +16,16 @@ while IFS= read -r local_image; do
     service=${BASH_REMATCH[1]}
     repository="ghcr.io/$owner/andruha-production-$service"
     tag="$repository:$release_id"
+    expected_digest=$(docker image inspect --platform linux/amd64 "$local_image" --format '{{json .Descriptor}}' \
+        | jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
     docker image tag "$local_image" "$tag"
-    docker image push "$tag"
-    ref=$(docker image inspect "$tag" --format '{{json .RepoDigests}}' \
-        | jq -er --arg prefix "$repository@" 'map(select(startswith($prefix))) | if length == 1 then .[0] else error("Expected one registry digest") end')
+    # GHCR can reject an OCI index containing the BuildKit provenance manifest.
+    # Publish the checked runtime platform directly, retaining the exact image config and layers.
+    docker image push --platform linux/amd64 "$tag"
+    digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' \
+        | jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
+    test "$digest" = "$expected_digest"
+    ref="$repository@$digest"
     jq -nc --arg key "$local_image" --arg value "$ref" '{key: $key, value: $value}' >> "$refs"
 done < "$artifact_dir/compose-images.txt"
 jq -s 'from_entries' "$refs" > "$release_dir/images.json"

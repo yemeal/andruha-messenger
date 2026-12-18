@@ -3,6 +3,8 @@ services:
   web:
     image: andruha/web:0.1.0
     build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
       context: .
       dockerfile: deploy/web.Dockerfile
     environment:
