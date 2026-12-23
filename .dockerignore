@@ -1,0 +1,11 @@
+**
+!deploy/
+!deploy/Caddyfile
+!deploy/web.Dockerfile
+!services/
+!services/frontend/
+!services/frontend/**
+services/frontend/.git
+services/frontend/node_modules
+services/frontend/dist
+services/frontend/.env*

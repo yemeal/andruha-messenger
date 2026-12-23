@@ -1,0 +1,17 @@
+# Build and smoke-test the production web image in CI with disposable settings.
+services:
+  web:
+    image: andruha/web:0.1.0
+    build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    environment:
+      SITE_DOMAIN: localhost
+    ports:
+      - "127.0.0.1:18443:443"
+    networks: [andruha]
+    depends_on:
+      api-gateway:
+        condition: service_healthy

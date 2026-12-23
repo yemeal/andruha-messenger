@@ -4,6 +4,8 @@ x-messages-runtime: &messages-runtime
     file: ./services/backend/messages-dialogues-service/compose.build.yml
     service: messages-dialogues-service
   build:
+    labels:
+      org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
     context: ./services/backend/messages-dialogues-service
 
 x-python-http-health-test: &python-http-health-test
@@ -21,6 +23,8 @@ x-identity-runtime: &identity-runtime
     file: ./services/backend/identity-service/compose.build.yml
     service: identity-service
   build:
+    labels:
+      org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
     context: ./services/backend/identity-service
 
 x-websocket-runtime: &websocket-runtime
@@ -29,6 +33,8 @@ x-websocket-runtime: &websocket-runtime
     file: ./services/backend/websocket-gateway-service/compose.build.yml
     service: websocket-gateway-service
   build:
+    labels:
+      org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
     context: ./services/backend/websocket-gateway-service
 
 services:
@@ -38,6 +44,8 @@ services:
       file: ./services/backend/api-gateway/compose.build.yml
       service: api-gateway
     build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
       context: ./services/backend/api-gateway
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
@@ -197,6 +205,8 @@ services:
       file: ./services/backend/user-profile-service/compose.build.yml
       service: user-profile-service
     build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
       context: ./services/backend/user-profile-service
     environment:
       SERVICE_NAME: andruha-user-profile-service
@@ -395,6 +405,8 @@ services:
       file: ./services/backend/object-storage-service/compose.build.yml
       service: object-storage-service
     build:
+      labels:
+        org.opencontainers.image.source: https://github.com/${GITHUB_REPOSITORY:-yemeal/andruha-messenger}
       context: ./services/backend/object-storage-service
     environment:
       SERVICE_NAME: andruha-object-storage-service

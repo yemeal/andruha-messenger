@@ -47,6 +47,14 @@ def run(
         if image.startswith("andruha/"):
             service["image"] = image.rsplit(":", 1)[0] + ":" + tag
     (directory / "cursor.key").write_bytes(secrets.token_bytes(32))
+    migration_config = directory / "migration-cqltrack.yml"
+    original_config = ROOT / "services/backend/messages-dialogues-service/cqltrack.yml"
+    migration_config.write_text(
+        original_config.read_text(encoding="utf-8")
+        + "\nprofiles:\n  e2e-migration:\n    cassandra:\n      request_timeout: 30\n"
+        "    schema:\n      agreement_wait: 60\n",
+        encoding="utf-8",
+    )
     for name in (
         "messages-cassandra",
         "messages-keyspace",
@@ -62,6 +70,16 @@ def run(
             config["volumes"][volume["source"]] = {}
         if "healthcheck" in service:
             service["healthcheck"].update(interval="2s", retries=90, start_period="2s")
+        if name == "messages-cassandra":
+            # cqlsh probes are comparatively expensive during schema creation.
+            service["healthcheck"].update(interval="5s", retries=36, start_period="30s")
+        if name == "messages-migrate":
+            service["command"].extend(
+                ["--config", "/run/e2e/migration-cqltrack.yml", "--profile", "e2e-migration"]
+            )
+            service.setdefault("volumes", []).append(
+                f"{migration_config.as_posix()}:/run/e2e/migration-cqltrack.yml:ro"
+            )
         if name == "messages-dialogues-service":
             service["environment"].update(
                 {
@@ -199,6 +217,11 @@ def run(
         if m4:
             from m4_environment import BROKER, EDGE_PEER, set_edge_origins
 
+            # Give Cassandra migrations dedicated CPU before starting the second broker.
+            command(
+                [*compose, "up", "-d", "--wait", "messages-dialogues-service"],
+                "messages-start",
+            )
             command([*compose, "up", "-d", "--wait", BROKER], "m4-broker-start")
             command(
                 [
@@ -224,7 +247,7 @@ def run(
                 for name in ("api-gateway", EDGE_PEER)
             ]
             set_edge_origins(compose_path, config, edge_urls)
-        command([*compose, "up", "-d", "--wait"], "startup")
+        command([*compose, "up", "-d", "--wait", "--wait-timeout", "240"], "startup")
         suite = Suite(directory)
         suite.secrets.update(m4_secrets)
         suite.secrets.update(media_secrets)
@@ -513,6 +536,7 @@ def run(
             if suite is not None:
                 suite.executor.shutdown(wait=True)
             command([*compose, "ps", "--all", "--format", "json"], "containers")
+            command([*compose, "logs", "--no-color", "messages-migrate"], "messages-migrate")
             command([*compose, "logs", "--no-color"], "all-containers")
             if m4 or m5:
                 path = directory / "all-containers.log"
