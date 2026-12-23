@@ -231,6 +231,8 @@ services:
       JWT_AUDIENCE: andruha-user-profile-service
       INTERNAL_API_TOKEN: ${PROFILE_PROVISIONING_TOKEN:-profile-provisioning-local-only}
       INTERNAL_API_PRESENCE_TOKEN: ${PROFILE_PRESENCE_TOKEN:-}
+      PROFILE_OBJECT_STORAGE_URL: http://object-storage-service:8005
+      PROFILE_OBJECT_STORAGE_SERVICE_TOKEN: ${OBJECT_STORAGE_SERVICE_TOKEN:-object-storage-local-only}
     expose:
       - "8002"
     configs:
