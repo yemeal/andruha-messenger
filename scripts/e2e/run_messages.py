@@ -214,6 +214,12 @@ def run(
                 ],
                 f"migrate-{service}",
             )
+        # Identity relay has a network readiness probe. Start it after migrations
+        # but before bringing up the resource-intensive realtime test topology.
+        command(
+            [*compose, "up", "-d", "--wait", "--wait-timeout", "120", "identity-relay"],
+            "identity-relay-start",
+        )
         if m4:
             from m4_environment import BROKER, EDGE_PEER, set_edge_origins
 
@@ -535,6 +541,47 @@ def run(
         try:
             if suite is not None:
                 suite.executor.shutdown(wait=True)
+            # Keep only non-secret readiness metadata and the relay's known event names.
+            # Diagnostics must not mask the original E2E failure.
+            try:
+                relay_id = subprocess.check_output(
+                    [*compose, "ps", "-q", "identity-relay"], text=True, timeout=15
+                ).strip()
+                if relay_id:
+                    raw = subprocess.check_output(
+                        ["docker", "inspect", "--format", "{{json .State.Health}}", relay_id],
+                        text=True,
+                        timeout=15,
+                    )
+                    health = json.loads(raw) or {}
+                    relay_logs = subprocess.run(
+                        [*compose, "logs", "--no-color", "identity-relay"],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                        check=False,
+                    ).stdout
+                    known_events = (
+                        "outbox_relay_starting",
+                        "kafka_bootstrap_retry",
+                        "kafka_broker_connected",
+                        "outbox_relay_resources_released",
+                        "outbox_relay_stopped_cleanly",
+                    )
+                    diag = {
+                        "status": health.get("Status"),
+                        "failing_streak": health.get("FailingStreak"),
+                        "checks": [
+                            {"exit_code": item.get("ExitCode"), "end": item.get("End")}
+                            for item in health.get("Log", [])
+                        ],
+                        "event_counts": {event: relay_logs.count(event) for event in known_events},
+                    }
+                    (directory / "identity-relay-health.json").write_text(
+                        json.dumps(diag, indent=2), encoding="utf-8"
+                    )
+            except (OSError, ValueError, subprocess.SubprocessError):
+                print("Could not collect identity relay readiness metadata", flush=True)
             command([*compose, "ps", "--all", "--format", "json"], "containers")
             command([*compose, "logs", "--no-color", "messages-migrate"], "messages-migrate")
             command([*compose, "logs", "--no-color"], "all-containers")
