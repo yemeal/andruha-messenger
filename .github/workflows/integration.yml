@@ -414,6 +414,8 @@ jobs:
             ${{ runner.temp }}/andruha-identity-e2e-*/messages-start.log
             ${{ runner.temp }}/andruha-identity-e2e-*/messages-migrate.log
             ${{ runner.temp }}/andruha-identity-e2e-*/startup.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/identity-relay-start.log
+            ${{ runner.temp }}/andruha-identity-e2e-*/identity-relay-health.json
           retention-days: ${{ env.REPORT_RETENTION_DAYS }}
 
   messaging-client:
