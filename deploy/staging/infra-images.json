@@ -1,0 +1,27 @@
+[
+  {
+    "repository": "postgres",
+    "digest": "sha256:6e5a6518f9d2ff9e9f4cba2a5a87d8f41b0f067f6f92ac847c344351a6c8d923",
+    "tag": "17.10-bookworm"
+  },
+  {
+    "repository": "cassandra",
+    "digest": "sha256:a2ce5f17c55b2a0c9e426f96eaff848b4efd7fe1a455d827afe52fe76aa228d5",
+    "tag": "5.0.8-bookworm"
+  },
+  {
+    "repository": "apache/kafka",
+    "digest": "sha256:f5f8605794dce59d1d566f63667682771c2fec9e96088b0d6a5ef0f8476dd4b2",
+    "tag": "3.9.2"
+  },
+  {
+    "repository": "valkey/valkey",
+    "digest": "sha256:16625369f78a3844287f298799bebb7f4e59d0f7f40e789779d60e890f3d4399",
+    "tag": "8.1.9-alpine3.24"
+  },
+  {
+    "repository": "ghcr.io/projekt-manager-org/minio",
+    "digest": "sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2",
+    "tag": "RELEASE.2025-09-07T16-13-09Z@sha256:a1a8bd4ac40ad7881a245bab97323e18f971e4d4cba2c2007ec1bedd21cbaba2"
+  }
+]

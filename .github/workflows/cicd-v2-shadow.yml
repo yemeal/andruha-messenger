@@ -1,0 +1,98 @@
+name: CI/CD v2 shadow
+on:
+  pull_request:
+    branches: [dev, prod]
+    paths:
+      - .github/workflows/cicd-v2-shadow.yml
+      - scripts/ci/**
+      - deploy/staging/**
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        description: Read-only check
+        options: [profile, compare]
+        required: true
+      previous_run:
+        type: string
+        description: Prior successful prod Integration run ID for comparison
+      candidate_run:
+        type: string
+        description: New successful prod Integration run ID for comparison
+
+permissions:
+  contents: read
+
+jobs:
+  policy:
+    name: Test release policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: python -m unittest discover -s scripts/ci -p 'test_*v2.py'
+
+  profile:
+    name: Verify the pinned User Profile build
+    needs: policy
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'profile' &&
+      github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - name: Authenticate to GHCR for pull only
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: printf '%s' "$READ_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify the signature, exact attempt, freshness and platform digest
+        env:
+          GH_TOKEN: ${{ secrets.PROFILE_PILOT_READ_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::Missing read access to service artifacts"; exit 1; }
+          python scripts/ci/profile_proof.py "$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+  compare:
+    name: Compare two published descriptors without deployment
+    needs: policy
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'compare' &&
+      github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check both runs and calculate the shadow plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.previous_run }}
+          CANDIDATE: ${{ inputs.candidate_run }}
+        run: |
+          set -Eeuo pipefail
+          [[ $PREVIOUS =~ ^[1-9][0-9]+$ && $CANDIDATE =~ ^[1-9][0-9]+$ ]]
+          python scripts/ci/release_shadow.py "$PREVIOUS" "$CANDIDATE" \
+            --out "$RUNNER_TEMP/plan" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: shadow-plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plan/*.json
+          if-no-files-found: error
+          retention-days: 30

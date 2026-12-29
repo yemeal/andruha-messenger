@@ -1,0 +1,86 @@
+{
+  "descriptors": [
+    {
+      "artifact_digest": "sha256:e818ad2fde83b52edad3fbd18a89fcadf03dbc74489a4e2a03486a0af6382758",
+      "artifact_id": 18121909043,
+      "compose_sha256": "7abfe5f71e667f50e96f7b01f9ea36e009313ffd047bb5df299d212650441c5d",
+      "images": {
+        "andruha/api-gateway:0.1.0": "ghcr.io/yemeal/andruha-production-api-gateway@sha256:78c0c26b1b1ed88721916a79660bddb8feae16574ab7abd59a9aee6037e9e2fc",
+        "andruha/identity-service:0.1.0": "ghcr.io/yemeal/andruha-production-identity-service@sha256:94dd81e81af625ab0b5dc0e9270e25b3c1be5177048d4d6f54b6af894e0ee503",
+        "andruha/link-preview-service:0.1.0": "ghcr.io/yemeal/andruha-production-link-preview-service@sha256:476af8ade587423c433424ea80c0d534cc777eba66aed2cc1bcfa74f24448684",
+        "andruha/messages-dialogues-service:0.1.0": "ghcr.io/yemeal/andruha-production-messages-dialogues-service@sha256:0f696621bd8aab4fc818a95e5a0c5fb4778736953101ffe561b247674cea27c2",
+        "andruha/object-storage-service:0.1.0": "ghcr.io/yemeal/andruha-production-object-storage-service@sha256:3eec81d10bbc6d9c685128daff928d3ecb10861818846e750afe22be169bb66b",
+        "andruha/user-profile-service:0.1.0": "ghcr.io/yemeal/andruha-production-user-profile-service@sha256:aa2855b7367f2f931d8dbcea231b8ab34fbce42c5d5cf942dcefd3d375ce2b60",
+        "andruha/web:0.1.0": "ghcr.io/yemeal/andruha-production-web@sha256:bff3b3d4153668714f15774b0bbfb198c66daa43c6f9b8223620b7cd07e93e43",
+        "andruha/websocket-gateway-service:0.1.0": "ghcr.io/yemeal/andruha-production-websocket-gateway-service@sha256:748523d177c2bc81d749f3920acff5ea7562bf38595c4e87853877352adad7e4"
+      },
+      "release": "cc6902ffb63421c123d1f1ac306c7617857d293d-52467237523-1"
+    },
+    {
+      "artifact_digest": "sha256:4889a6b4f281847b68a54d6dbd552f8907a7c119bfdddd3d24681cdc0d8e478a",
+      "artifact_id": 17976558305,
+      "compose_sha256": "b5b9e2191e31d876ed2889c271becbb59b5eebed4f38a22cc5c4b56d50b08ea2",
+      "images": {
+        "andruha/api-gateway:0.1.0": "ghcr.io/yemeal/andruha-production-api-gateway@sha256:73f63559fc60739f14026a8c68584c46fce35d6e160fb863c6a954a319dcabc7",
+        "andruha/identity-service:0.1.0": "ghcr.io/yemeal/andruha-production-identity-service@sha256:0068c28c22abac5637b087a6b17ab8e4cff1237cbccfb73b52c1ae1457a9ceeb",
+        "andruha/link-preview-service:0.1.0": "ghcr.io/yemeal/andruha-production-link-preview-service@sha256:7713a0deba5c007728b7dfe6518d20899d1a4687edb7a4bc4c83fed50e673e31",
+        "andruha/messages-dialogues-service:0.1.0": "ghcr.io/yemeal/andruha-production-messages-dialogues-service@sha256:4f36d69b1c2dd6ccd8d7e072467111ba86fe54d2b4daf8e944efbed1041268ce",
+        "andruha/object-storage-service:0.1.0": "ghcr.io/yemeal/andruha-production-object-storage-service@sha256:dfcc2e02e3cc7aaaaebbf997bb7e2a466b1975b877bf3d6c964928e3fa9ba707",
+        "andruha/user-profile-service:0.1.0": "ghcr.io/yemeal/andruha-production-user-profile-service@sha256:de5646d78243a8220a94ff5f7044bdc767b065139cd44f11b59c46e8315d5b48",
+        "andruha/web:0.1.0": "ghcr.io/yemeal/andruha-production-web@sha256:62c9227d349b8a64d1dce8cb29b69e4d56f398114627fa62d54ab7af34a26d46",
+        "andruha/websocket-gateway-service:0.1.0": "ghcr.io/yemeal/andruha-production-websocket-gateway-service@sha256:5fc20878c94f59040c99acab9e18b8bd217fbaf761e5a9d0cf39a2cf419e6984"
+      },
+      "release": "45daa3dcace3c0d44695253184ceaf1078bfe773-52110009388-1"
+    },
+    {
+      "artifact_digest": "sha256:e9508b2420a4f09ff04887166a9d6057de4fc3e81723742ea61b3987b5ae44b0",
+      "artifact_id": 17975050653,
+      "compose_sha256": "7ff1730e5698a2dc3e5c5c166620568089714b795d48c4691ea30e2e7f91f65d",
+      "images": {
+        "andruha/api-gateway:0.1.0": "ghcr.io/yemeal/andruha-production-api-gateway@sha256:b67c43c88a50304d114292d4b2bb57926ceee2f77a39c1d18336dee13810ee72",
+        "andruha/identity-service:0.1.0": "ghcr.io/yemeal/andruha-production-identity-service@sha256:a318243e2668dacabe8920c8c13a0aa47ee79aa56edb4dba491f18445cba64ce",
+        "andruha/link-preview-service:0.1.0": "ghcr.io/yemeal/andruha-production-link-preview-service@sha256:67a5ef401094b73054ac2ba8bef4ec162cfe07b71557305748e66b1b94aa433c",
+        "andruha/messages-dialogues-service:0.1.0": "ghcr.io/yemeal/andruha-production-messages-dialogues-service@sha256:ab86e02c8b9d88af4d360238385112adb1a7b9d4bc5283b320f210a426475364",
+        "andruha/object-storage-service:0.1.0": "ghcr.io/yemeal/andruha-production-object-storage-service@sha256:e005f9814d68cee424c9e5c9e180fd2201ae5f353306dd46ae6a7094e2204dc3",
+        "andruha/user-profile-service:0.1.0": "ghcr.io/yemeal/andruha-production-user-profile-service@sha256:e46d3a58f2622a2db37a37f08caa5ea8e6988384cc1225ffad8b74e08e390b1f",
+        "andruha/web:0.1.0": "ghcr.io/yemeal/andruha-production-web@sha256:f49376c698b8b420dcc60e4e104fbb509385edfc8affc557652040b4ccec13b8",
+        "andruha/websocket-gateway-service:0.1.0": "ghcr.io/yemeal/andruha-production-websocket-gateway-service@sha256:1329eca572161a29cbbacfd196621503dee56dcc4736876e77b876776fbca26b"
+      },
+      "release": "70e90e093ea520c7c36ea4f3aaf25ef1e394e63f-52102786730-2"
+    },
+    {
+      "artifact_digest": "sha256:e70b54bdd4f006185ff1a21eead32be318eaea25d4c3c38551d6b6f334661fbf",
+      "artifact_id": 17639412158,
+      "compose_sha256": "2cd5daf8fe9bf0f3527d1e6eb6ebbdfe371713eb5817322890f32bd20174d617",
+      "images": {
+        "andruha/api-gateway:0.1.0": "ghcr.io/yemeal/andruha-production-api-gateway@sha256:6225877cd8045f34b1ac148ad8786d2c8afbc7de2e24e4c87d7c5c81beb3dee0",
+        "andruha/identity-service:0.1.0": "ghcr.io/yemeal/andruha-production-identity-service@sha256:e5d5f610bde1838d5a14e0242eb8c791561c21d67c6d5f9414580916b8ed82e4",
+        "andruha/link-preview-service:0.1.0": "ghcr.io/yemeal/andruha-production-link-preview-service@sha256:bc8e7be4c7c67f766109f99625a731394ccf50c73a8778f2577b95dd0e4cc231",
+        "andruha/messages-dialogues-service:0.1.0": "ghcr.io/yemeal/andruha-production-messages-dialogues-service@sha256:8efa3e72aaa5aab4abd0f61ac7697562d87f9c1822654fc29d74f9569cff0d70",
+        "andruha/object-storage-service:0.1.0": "ghcr.io/yemeal/andruha-production-object-storage-service@sha256:419aec4975f958517f336415b5ded931a38c6631538025439b3cdfc8de355cfb",
+        "andruha/user-profile-service:0.1.0": "ghcr.io/yemeal/andruha-production-user-profile-service@sha256:ab4d5cd5779d37a9003d10826a44f5e688e46bc41bdcc8cb8abe26415b2b3877",
+        "andruha/web:0.1.0": "ghcr.io/yemeal/andruha-production-web@sha256:ccb766a4bc859bda0502227ca378af1832503d0c1057255ea2c7a548b1ff4c35",
+        "andruha/websocket-gateway-service:0.1.0": "ghcr.io/yemeal/andruha-production-websocket-gateway-service@sha256:c0efc754a2a6919af6a7fdd745a6d765b669207cce637f551195a77c1f623027"
+      },
+      "release": "7d33d63d6cff7168c705e2a149e6459b580321de-51274992856-2"
+    },
+    {
+      "artifact_digest": "sha256:f766e864d786268a909976df31670548730b721333f4e28b821aa84649f8cb27",
+      "artifact_id": 17629130325,
+      "compose_sha256": "f6f74cf71fcfd6e80b34e99e412eb26cea4a12efe330c2f441dc9664eae20b50",
+      "images": {
+        "andruha/api-gateway:0.1.0": "ghcr.io/yemeal/andruha-production-api-gateway@sha256:ad7bf8ca74d2206b879c7b90f6fa10bd1ef1cdeae784280b88b2fefa80312f3b",
+        "andruha/identity-service:0.1.0": "ghcr.io/yemeal/andruha-production-identity-service@sha256:27bf7f32ef394718cda75b9fb6a269445ceeca1b0064e3b69cf8f9106e36026f",
+        "andruha/link-preview-service:0.1.0": "ghcr.io/yemeal/andruha-production-link-preview-service@sha256:062d34305397dc1b1842ef21366cbe42bb17ac758a2a61a8b0c3cd486c93a463",
+        "andruha/messages-dialogues-service:0.1.0": "ghcr.io/yemeal/andruha-production-messages-dialogues-service@sha256:a6f161cf9097afd3d58117e52234aa006e84c99e4e0e0d9a6633f8b95deb585e",
+        "andruha/object-storage-service:0.1.0": "ghcr.io/yemeal/andruha-production-object-storage-service@sha256:99a4dbd1774e6897fb032707a743583cb672d2d594cfbe6977eb1908f8e869cd",
+        "andruha/user-profile-service:0.1.0": "ghcr.io/yemeal/andruha-production-user-profile-service@sha256:685487826c1eb05d8774b5c22e274632f850a63bd3f6ccbec455b697f77a4bcf",
+        "andruha/web:0.1.0": "ghcr.io/yemeal/andruha-production-web@sha256:08c88253420fb1ebc0912a602dc313437d20bc226b7611c066d4e0126ccc7a32",
+        "andruha/websocket-gateway-service:0.1.0": "ghcr.io/yemeal/andruha-production-websocket-gateway-service@sha256:35631fb3f9583ccaa7e26750e9423043ff45e4184ae479d73fcf71a65b3bcb8f"
+      },
+      "release": "973ad34ed78138860fb18c7961f142c7508c3b07-51247742021-3"
+    }
+  ],
+  "repository": "yemeal/andruha-messenger",
+  "source": "github-actions/production-release"
+}
