@@ -21,6 +21,38 @@ www.{$SITE_DOMAIN} {
 		Referrer-Policy no-referrer
 	}
 
+	# One anonymous sample on first hide. Never persist URLs, IPs, cookies or headers.
+	log vitals {
+		output file /data/vitals/samples.jsonl {
+			roll_size 4MiB
+			roll_keep 3
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+	@ordinary not path /_vitals/*
+	log_skip @ordinary
+	@sample {
+		method POST
+		header Sec-Fetch-Site same-origin
+		path_regexp perf ^/_vitals/([a-zA-Z0-9_-]{8}/(mobile|desktop)/(home|auth|app)/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6}))$
+	}
+	handle @sample {
+		log_append <vitals {re.perf.1}
+		respond 204
+	}
+	handle /_vitals/* {
+		log_skip
+		respond 400
+	}
+
 	@backend path /api/* /ws /health/live /health/ready
 	handle @backend {
 		reverse_proxy api-gateway:8080
