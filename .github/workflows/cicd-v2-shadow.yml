@@ -45,6 +45,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
+      attestations: read
       packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -57,7 +59,7 @@ jobs:
         run: printf '%s' "$READ_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Verify the signature, exact attempt, freshness and platform digest
         env:
-          GH_TOKEN: ${{ secrets.PROFILE_PILOT_READ_TOKEN }}
+          GH_TOKEN: ${{ secrets.PROFILE_PILOT_READ_TOKEN || github.token }}
         run: |
           set -Eeuo pipefail
           test -n "$GH_TOKEN" || { echo "::error::Missing read access to service artifacts"; exit 1; }

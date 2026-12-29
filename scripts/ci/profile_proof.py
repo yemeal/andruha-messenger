@@ -109,6 +109,14 @@ def verify_source(commit):
     return tree, policy["Dockerfile"], lock
 
 
+def verify_pulled(image):
+    """Docker reports OS and architecture on the image, even for a bare OCI descriptor."""
+    records = decode(command("docker", "image", "inspect", "--platform", "linux/amd64", image))
+    require(len(records) == 1 and records[0]["Descriptor"]["digest"] == image.split("@")[1]
+            and records[0]["Os"] == "linux" and records[0]["Architecture"] == "amd64",
+            "Pulled runtime mismatch")
+
+
 def fetch_verified(branch):
     commit = command("git", "rev-parse", "HEAD:" + GITLINK).decode().strip()
     require(re.fullmatch("[0-9a-f]{40}", commit), "Invalid root gitlink")
@@ -145,11 +153,7 @@ def fetch_verified(branch):
     image = validate_proof(document=doc, run=run, jobs=jobs["jobs"], branch=branch,
                            commit=commit, tree=tree, now=datetime.now(timezone.utc))
     command("docker", "pull", "--platform", "linux/amd64", image, timeout=600)
-    descriptor = decode(command("docker", "image", "inspect", "--platform", "linux/amd64",
-                                image, "--format", "{{json .Descriptor}}"))
-    require(descriptor["digest"] == image.split("@")[1]
-            and descriptor["platform"]["os"] == "linux"
-            and descriptor["platform"]["architecture"] == "amd64", "Pulled runtime mismatch")
+    verify_pulled(image)
     latest = api(REPO, f"actions/workflows/ci.yml/runs?event=push&branch={branch}"
                        f"&head_sha={commit}&per_page=1")["workflow_runs"]
     require(len(latest) == 1 and latest[0]["id"] == number, "Latest run changed during verification")
