@@ -7,13 +7,15 @@ on:
       - .github/workflows/publish-runtime.yml
       - .github/actions/build-runtime/**
       - scripts/ci/**
+      - scripts/e2e/candidate_images.py
+      - scripts/e2e/run_messages.py
       - deploy/staging/**
   workflow_dispatch:
     inputs:
       operation:
         type: choice
         description: Read-only check
-        options: [profile, compare]
+        options: [profile, compare, candidate]
         required: true
       previous_run:
         type: string
@@ -101,3 +103,117 @@ jobs:
           path: ${{ runner.temp }}/plan/*.json
           if-no-files-found: error
           retention-days: 30
+
+  candidate:
+    name: Verify the eight signed builds and refresh image scans
+    needs: policy
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'candidate' &&
+      github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
+      github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      packages: read
+    outputs:
+      fingerprint: ${{ steps.lock.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567
+        with:
+          version: v0.77.0
+      - name: Authenticate to GHCR for pull only
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: printf '%s' "$READ_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Check signed attempts, Git files, platform, migrations and Compose
+        id: lock
+        env:
+          GH_TOKEN: ${{ secrets.PROFILE_PILOT_READ_TOKEN || github.token }}
+        run: |
+          set -Eeuo pipefail
+          python scripts/ci/release_candidate.py --out "$RUNNER_TEMP/candidate"
+          fingerprint=$(jq -er .release_inputs_sha256 "$RUNNER_TEMP/candidate/release.lock.json")
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shadow-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  exercise:
+    name: Test the candidate by digest with disposable data
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      LINK_PREVIEW_SERVICE_TOKEN: isolated-ci-preview-only
+      COMPOSE_PROJECT_NAME: shadow-${{ github.run_id }}-${{ github.run_attempt }}
+      FINGERPRINT: ${{ needs.candidate.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: shadow-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate
+      - name: Authenticate to GHCR for pull only
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: printf '%s' "$READ_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Set the isolated candidate directory
+        run: echo "CANDIDATE=$RUNNER_TEMP/candidate" >> "$GITHUB_ENV"
+      - name: Validate the handoff and smoke the split Caddy and frontend
+        run: bash scripts/ci/smoke_candidate.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - run: python -m pip install uv==0.12.17
+      - name: Install Chromium test dependencies
+        working-directory: services/frontend
+        run: |
+          npm ci
+          npm exec -- playwright-core install --with-deps chromium
+      - name: Exercise all messaging scenarios with isolated MinIO
+        working-directory: services/backend/identity-service
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -Eeuo pipefail
+          uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m4.py -v
+          uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m5.py -v
+          uv run --locked python ../../../scripts/e2e/run_messages.py --m4 --m2 --m4-browser --m5 \
+            --candidate "$CANDIDATE/release.lock.json"
+      - name: Confirm the tested root revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "Shadow checks passed on $GITHUB_SHA for $FINGERPRINT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: shadow-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/andruha-identity-e2e-*/messages-results.json
+            ${{ runner.temp }}/andruha-identity-e2e-*/cleanup.json
+          if-no-files-found: warn
+          retention-days: 14

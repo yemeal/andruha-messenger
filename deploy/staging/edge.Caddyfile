@@ -1,0 +1,66 @@
+{
+	# Compose publishes TCP only. Do not send clients to an unreachable QUIC port.
+	servers {
+		protocols h1 h2
+	}
+}
+
+www.{$SITE_DOMAIN} {
+	header Alt-Svc clear
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header {
+		-X-Powered-By
+		-Server
+		Alt-Svc clear
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+
+	# One anonymous sample on first hide. Never persist URLs, IPs, cookies or headers.
+	log vitals {
+		output file /data/vitals/samples.jsonl {
+			roll_size 4MiB
+			roll_keep 3
+			roll_keep_for 168h
+		}
+		format filter {
+			wrap json
+			fields {
+				request delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+	@ordinary not path /_vitals/*
+	log_skip @ordinary
+	@sample {
+		method POST
+		header Sec-Fetch-Site same-origin
+		path_regexp perf ^/_vitals/([a-zA-Z0-9_-]{8}/(mobile|desktop)/(home|auth|app)/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6})/(-|[0-9]{1,6}))$
+	}
+	handle @sample {
+		log_append <vitals {re.perf.1}
+		respond 204
+	}
+	handle /_vitals/* {
+		log_skip
+		respond 400
+	}
+
+	@backend path /api/* /ws /health/live /health/ready
+	handle @backend {
+		reverse_proxy api-gateway:8080
+	}
+	handle /design-book* {
+		respond 404
+	}
+	handle {
+		reverse_proxy frontend:8080
+	}
+}
