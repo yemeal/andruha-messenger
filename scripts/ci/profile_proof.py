@@ -95,6 +95,24 @@ def check_signature(raw, run):
     raise ValueError("Attestation does not cover this push attempt")
 
 
+def context_digest(commit):
+    """Reconstruct checkout-index on Linux without executing or importing service code."""
+    require(re.fullmatch("[0-9a-f]{40}", commit), "Invalid source commit")
+    listing = command("git", "-C", GITLINK, "ls-tree", "-rz", commit)
+    files = {}
+    blobs = {}
+    for item in listing.rstrip(b"\0").split(b"\0"):
+        meta, name = item.split(b"\t", 1)
+        mode, kind, oid = meta.decode("ascii").split()
+        require(kind == "blob" and mode in {"100644", "100755"}
+                and re.fullmatch("[0-9a-f]{40}", oid), "Unsupported build context entry")
+        if oid not in blobs:
+            data = command("git", "-C", GITLINK, "cat-file", "blob", oid)
+            blobs[oid] = hashlib.sha256(data).hexdigest()
+        files[name.decode("utf-8")] = (int(mode, 8) & 0o777, blobs[oid])
+    return canonical_sha256(files)
+
+
 def verify_source(commit):
     """Read pinned Git objects without importing or executing code in the service."""
     def git(*args):
@@ -144,6 +162,8 @@ def fetch_verified(branch):
     raw = read_artifact(REPO, number, matches[0], {"service-build.json"})["service-build.json"]
     check_signature(raw, run)
     doc = decode(raw)
+    require(doc["inputs"]["context_sha256"] == context_digest(commit),
+            "Build context differs from pinned Git objects")
     require(doc["inputs"]["dockerfile_sha256"] == dockerfile_sha
             and doc["inputs"]["lock_sha256"] == lock_sha, "Build files do not match gitlink")
     require(matches[0]["name"] == f"service-build-{doc['build_inputs_sha256']}-{attempt}",
