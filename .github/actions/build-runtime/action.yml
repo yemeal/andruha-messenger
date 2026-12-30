@@ -1,0 +1,71 @@
+name: Build or reuse a verified service image
+description: Export a checked linux/amd64 image and its resolved Bake inputs
+outputs:
+  digest:
+    description: Platform manifest digest
+    value: ${{ steps.export.outputs.digest }}
+  key:
+    description: SHA256 of build inputs
+    value: ${{ steps.freeze.outputs.key }}
+  origin:
+    description: Original build identity on reuse
+    value: ${{ steps.resolve.outputs.origin }}
+  reused:
+    description: Pulled image reference on reuse
+    value: ${{ steps.resolve.outputs.reused }}
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      with:
+        version: v0.39.1
+        driver-opts: image=moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+    - name: Freeze exported Git files and resolve pinned contexts
+      id: freeze
+      shell: bash
+      env:
+        POLICY_SHA: ${{ github.action_ref }}
+      run: python "$GITHUB_ACTION_PATH/../../../scripts/ci/runtime_contract.py" freeze
+    - name: Find a signed runtime for this tree
+      id: resolve
+      shell: bash
+      if: >-
+        github.event_name == 'push' && github.ref_protected &&
+        github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) &&
+        (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')
+      env:
+        GH_TOKEN: ${{ github.token }}
+        POLICY_SHA: ${{ github.action_ref }}
+      run: |
+        set -Eeuo pipefail
+        printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        python "$GITHUB_ACTION_PATH/../../../scripts/ci/runtime_contract.py" resolve
+    - name: Build once on cache miss
+      if: steps.resolve.outputs.reused == ''
+      uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e
+      with:
+        source: ${{ runner.temp }}/context
+        files: ${{ runner.temp }}/target.json
+        targets: ${{ steps.freeze.outputs.service }}
+        load: true
+        set: |
+          ${{ steps.freeze.outputs.service }}.tags=${{ env.IMAGE_NAME }}
+          ${{ steps.freeze.outputs.service }}.cache-from=type=gha,scope=${{ steps.freeze.outputs.service }}-${{ steps.resolve.outcome == 'success' && 'trusted' || 'checks' }}
+          ${{ steps.freeze.outputs.service }}.cache-to=type=gha,mode=max,scope=${{ steps.freeze.outputs.service }}-${{ steps.resolve.outcome == 'success' && 'trusted' || 'checks' }}
+    - id: export
+      shell: bash
+      run: python "$GITHUB_ACTION_PATH/../../../scripts/ci/runtime_contract.py" export
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: runtime-image
+        path: ${{ runner.temp }}/runtime-image.tar
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: true
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: runtime-inputs
+        path: ${{ runner.temp }}/inputs.json
+        if-no-files-found: error
+        retention-days: 30
+        overwrite: true

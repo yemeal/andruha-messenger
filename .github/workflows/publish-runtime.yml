@@ -1,0 +1,126 @@
+name: Publish a verified runtime
+on:
+  workflow_call:
+    inputs:
+      policy_sha:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+      key:
+        required: true
+        type: string
+      origin:
+        required: true
+        type: string
+      reused:
+        required: true
+        type: string
+permissions: {}
+env:
+  POLICY_SHA: ${{ inputs.policy_sha }}
+  IMAGE_NAME: local/${{ github.event.repository.name }}:ci
+
+jobs:
+  publish:
+    name: Publish
+    if: >-
+      github.event_name == 'push' && github.ref_protected &&
+      github.repository_owner == 'yemeal' &&
+      github.workflow_ref == format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - name: Require this exact reusable workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ $POLICY_SHA =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" |
+            jq -e --arg sha "$POLICY_SHA" '
+              any(.referenced_workflows[];
+                .sha == $sha and .path == ("yemeal/andruha-messenger/.github/workflows/publish-runtime.yml@" + $sha))'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: yemeal/andruha-messenger
+          ref: ${{ inputs.policy_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: runtime-image
+          path: ${{ runner.temp }}
+      - id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_DIGEST: ${{ inputs.digest }}
+          REUSED: ${{ inputs.reused }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python scripts/ci/runtime_contract.py publish
+  smoke:
+    name: Registry smoke
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: yemeal/andruha-messenger
+          ref: ${{ inputs.policy_sha }}
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: |
+          set -Eeuo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python scripts/ci/runtime_contract.py smoke
+  attest:
+    name: Attest
+    needs: [publish, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: yemeal/andruha-messenger
+          ref: ${{ inputs.policy_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: runtime-inputs
+          path: ${{ runner.temp }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_KEY: ${{ inputs.key }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          ORIGIN: ${{ inputs.origin }}
+          REUSED: ${{ inputs.reused }}
+        run: python scripts/ci/runtime_contract.py manifest
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/service-build.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: service-build-${{ inputs.key }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/service-build.json
+          retention-days: 30
+          if-no-files-found: error
