@@ -1,0 +1,12 @@
+{
+  ".github/workflows/ci.yml": "223a793b41c467da97eb4f35dc07f12229fe77b6303e528fe490a1749c15e535",
+  ".github/actions/setup-python/action.yml": "902323f51e82d17601cf83b8b514d01bed5d463e184644b0e7652f26c389edb9",
+  "Dockerfile": "bc6b93d79bd1c718cbd3776fc671acb5d389e97e6b9713894a88f397074742d8",
+  "compose.build.yml": "5544dc684e239ed01b8596dde9030c60b60a71a2092222283c17641d20655189",
+  "scripts/ci/bake.sh": "54820dca89a701d62fd518f521f4203681ed3dda9b992b2910323926fbce53b5",
+  "scripts/ci/evidence.sh": "5f6322b171320884ddf3e49726818e829d3fe555993b02a9efe49f39acf9a3de",
+  "scripts/ci/publish.sh": "b0ec44d5f1a60011e0509761696714cc9c6f3ff3937881de04d6fae28ba6648a",
+  "scripts/ci/registry-smoke.sh": "c5bb932d2e3e8685d3be779ea603a27e4742a9e70213622f9d99a4d1fce45835",
+  "scripts/ci/resolve.sh": "9d88af777d511c548e0aafed6ae24404b02e252fce20ce0bbf5e6cdc3ca28171",
+  "scripts/ci/runtime.py": "80086e35998f14d76d05e25cf962ff77c0508d7e7824527568d63497dacd38e4"
+}

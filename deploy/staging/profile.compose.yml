@@ -1,0 +1,53 @@
+# Standalone pilot only. Never merge with the application or a cloud overlay.
+services:
+  db:
+    image: postgres:17.10-bookworm@sha256:9b18b78397054fce88a9552e9d5a3ad5bb7fd258c5b3cc1c5028e46373d6ea8f
+    environment:
+      POSTGRES_USER: profile_test
+      POSTGRES_PASSWORD: profile_test
+      POSTGRES_DB: profile_test
+    ports: ["127.0.0.1::5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "profile_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  cache:
+    image: valkey/valkey:8.1.9-alpine3.24@sha256:4934d214fd7e091d4ee77b398945b3fd62c6dd0ac71d8b79e2e3cbad8364f3b1
+    ports: ["127.0.0.1::6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  profile:
+    image: ${PILOT_IMAGE:?local image required}
+    pull_policy: never
+    environment:
+      PROFILE_DATABASE_URL: postgresql+asyncpg://profile_test:profile_test@db:5432/profile_test
+      PROFILE_REDIS_URL: redis://cache:6379/0
+      INTERNAL_API_TOKEN: ${PILOT_TOKEN:?disposable token required}
+      JWT_PUBLIC_KEYS: '{"identity-v1":"/run/configs/profile-test.pem"}'
+      RUN_MIGRATIONS: "false"
+    configs:
+      - source: public-key
+        target: /run/configs/profile-test.pem
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    ports: ["127.0.0.1::8002"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health/${PILOT_PROBE:-ready}', timeout=2)"
+      interval: 2s
+      timeout: 3s
+      start_period: 4s
+      retries: 4
+configs:
+  public-key:
+    file: ${PILOT_PUBLIC_KEY:?disposable public key required}
