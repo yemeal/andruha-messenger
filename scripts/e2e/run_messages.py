@@ -18,6 +18,7 @@ def run(
     m4_browser=False,
     m5=False,
     use_compose_images=False,
+    candidate=None,
 ):
     directory = prepare(custom_identity_credentials=m5)
     print(f"Messages E2E artifacts: {directory}", flush=True)
@@ -111,6 +112,11 @@ def run(
         from m5_environment import BLOB_STORE, DATABASE, STORAGE, add_media
 
         media_secrets = add_media(directory, config, source, tag)
+    pinned = {}
+    if candidate is not None:
+        from candidate_images import bind
+
+        pinned = bind(config["services"], candidate)
     compose_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
     compose = isolated_compose(directory)
     checks = []
@@ -147,6 +153,9 @@ def run(
         if m5:
             build_services.append(STORAGE)
         for service in build_services:
+            if candidate is not None:
+                print(f"PIN {service} {pinned[service]}", flush=True)
+                continue
             image = f"andruha/{service}:{tag}"
             if use_compose_images:
                 print(f"LOAD {service}", flush=True)
@@ -513,7 +522,7 @@ def run(
                     "docker",
                     "image",
                     "inspect",
-                    f"andruha/{service}:{tag}",
+                    pinned.get(service, f"andruha/{service}:{tag}"),
                     "--format",
                     "{{.Id}}",
                 ],
@@ -528,7 +537,10 @@ def run(
                 {
                     "passed": len(checks),
                     "checks": checks,
-                    "messages_image": f"andruha/messages-dialogues-service:{tag}",
+                    "messages_image": pinned.get(
+                        "messages-dialogues-service", f"andruha/messages-dialogues-service:{tag}"
+                    ),
+                    **({"candidate_images": pinned} if pinned else {}),
                     "messages_image_id": images["messages-dialogues-service"],
                     **({"images": images} if m4 or m5 else {}),
                 },
@@ -625,7 +637,10 @@ if __name__ == "__main__":
         action="store_true",
         help="reuse images already built from this checkout",
     )
+    parser.add_argument("--candidate", help="use only the digests of a verified shadow manifest")
     args = parser.parse_args()
+    if args.candidate and args.use_compose_images:
+        parser.error("--candidate cannot be combined with --use-compose-images")
     if args.m4_browser and not args.m4:
         parser.error("--m4-browser requires --m4")
     raise SystemExit(
@@ -636,5 +651,6 @@ if __name__ == "__main__":
             m4_browser=args.m4_browser,
             m5=args.m5,
             use_compose_images=args.use_compose_images,
+            candidate=args.candidate,
         )
     )

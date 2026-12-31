@@ -5,9 +5,10 @@ import hashlib
 import json
 import re
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
+from candidate_evidence import ensure_fresh, scan
 from release_io import api, canonical_sha256, command, decode, read_artifact, require
 
 REPO = "yemeal/andruha-user-profile-service"
@@ -26,6 +27,13 @@ IMAGE = r"ghcr\.io/yemeal/andruha-ci-user-profile-service@" + DIGEST
 
 
 def validate_proof(*, document, run, jobs, branch, commit, tree, now):
+    started = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00"))
+    ensure_fresh(started, now)
+    return _validate_build(document=document, run=run, jobs=jobs, branch=branch,
+                           commit=commit, tree=tree)
+
+
+def _validate_build(*, document, run, jobs, branch, commit, tree):
     """Match the signed content to facts independently obtained by the superproject."""
     require(branch in {"dev", "prod"} and re.fullmatch("[a-f0-9]{40}", commit)
             and re.fullmatch("[a-f0-9]{40}", tree), "Invalid gitlink identity")
@@ -36,9 +44,6 @@ def validate_proof(*, document, run, jobs, branch, commit, tree, now):
             and run["status"] == "completed" and run["conclusion"] == "success",
             "Wrong or unsuccessful service workflow")
     identity = {"id": run["id"], "attempt": run["run_attempt"]}
-    started = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00"))
-    require(timedelta(0) <= now - started < timedelta(hours=24),
-            "Security evidence expired or in the future")
     require(sorted(job["name"] for job in jobs) == sorted([*CHECKS, "Attest pilot evidence"]),
             "Missing, duplicate or unreviewed service job")
     for job in jobs:
@@ -135,7 +140,7 @@ def verify_pulled(image):
             "Pulled runtime mismatch")
 
 
-def fetch_verified(branch):
+def fetch_verified(branch, *, rescan=False):
     commit = command("git", "rev-parse", "HEAD:" + GITLINK).decode().strip()
     require(re.fullmatch("[0-9a-f]{40}", commit), "Invalid root gitlink")
     runs = api(REPO, f"actions/workflows/ci.yml/runs?event=push&branch={branch}"
@@ -170,15 +175,21 @@ def fetch_verified(branch):
             "Artifact name does not match input identity")
     jobs = api(REPO, f"{base}/attempts/{attempt}/jobs?per_page=100")
     require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete job list")
-    image = validate_proof(document=doc, run=run, jobs=jobs["jobs"], branch=branch,
-                           commit=commit, tree=tree, now=datetime.now(timezone.utc))
+    facts = dict(document=doc, jobs=jobs["jobs"], branch=branch, commit=commit, tree=tree)
+    image = _validate_build(run=run, **facts)
+    started = datetime.fromisoformat(run["run_started_at"].replace("Z", "+00:00"))
+    if not rescan:
+        ensure_fresh(started, datetime.now(timezone.utc))
     command("docker", "pull", "--platform", "linux/amd64", image, timeout=600)
     verify_pulled(image)
+    if rescan:
+        started = datetime.now(timezone.utc)
+        scan(image)
     latest = api(REPO, f"actions/workflows/ci.yml/runs?event=push&branch={branch}"
                        f"&head_sha={commit}&per_page=1")["workflow_runs"]
     require(len(latest) == 1 and latest[0]["id"] == number, "Latest run changed during verification")
-    validate_proof(document=doc, run=latest[0], jobs=jobs["jobs"], branch=branch,
-                   commit=commit, tree=tree, now=datetime.now(timezone.utc))
+    _validate_build(run=latest[0], **facts)
+    ensure_fresh(started, datetime.now(timezone.utc))
     return doc
 
 

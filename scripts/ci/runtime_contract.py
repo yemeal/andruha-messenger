@@ -32,6 +32,19 @@ PIN = r"[0-9a-f]{40}"
 
 def fingerprint(root, service, target, policy_sha):
     """Cover exported bytes, executable bits, resolved Bake target and pinned builder policy."""
+    files = {}
+    for path in sorted(root.rglob("*")):
+        require(not path.is_symlink(), "Symlinks not supported")
+        if path.is_file():
+            files[path.relative_to(root).as_posix()] = (
+                path.stat().st_mode & 0o777,
+                hashlib.sha256(path.read_bytes()).hexdigest(),
+            )
+    return fingerprint_from_files(files, service, target, policy_sha)
+
+
+def fingerprint_from_files(files, service, target, policy_sha):
+    """Same input identity for the exported build and the root's independent Git inventory."""
     require(
         service in SERVICES and re.fullmatch(PIN, policy_sha),
         "Unknown service or policy",
@@ -65,14 +78,6 @@ def fingerprint(root, service, target, policy_sha):
             re.fullmatch(r"\d{8}T\d{6}Z", target["args"]["DEBIAN_SNAPSHOT"]),
             "Missing Debian snapshot",
         )
-    files = {}
-    for path in sorted(root.rglob("*")):
-        require(not path.is_symlink(), "Symlinks not supported")
-        if path.is_file():
-            files[path.relative_to(root).as_posix()] = (
-                path.stat().st_mode & 0o777,
-                hashlib.sha256(path.read_bytes()).hexdigest(),
-            )
     lock = {WEB: "package-lock.json", RUST: "Cargo.lock", GATEWAY: None}.get(
         service, "uv.lock"
     )

@@ -54,19 +54,29 @@ def command_offsets(suite):
 
 
 def wait_role_health(suite, roles, status):
+    observed = {}
+
     def roles_ready():
         output = suite.dc("ps", "--all", "--format", "json", *roles)
         entries = [json.loads(line) for line in output.splitlines() if line.strip()]
         if len(entries) == 1 and isinstance(entries[0], list):
             entries = entries[0]
         health = {entry["Service"]: entry.get("Health") for entry in entries}
+        for role in roles:
+            value = health.get(role)
+            observed[role] = value if value in ("starting", "healthy", "unhealthy") else "unknown"
         return all(health.get(role) == status for role in roles)
 
-    suite.eventually(
-        roles_ready,
-        f"{', '.join(roles)} readiness {status}",
-        timeout=60,
-    )
+    try:
+        suite.eventually(
+            roles_ready,
+            f"{', '.join(roles)} readiness {status}",
+            timeout=60,
+        )
+    except AssertionError:
+        # Compose ps also contains commands and arbitrary labels. Export only known health states.
+        print("Last role health:", json.dumps(observed, sort_keys=True), flush=True)
+        raise
 
 
 def check_realtime(suite, edge_urls, check):
