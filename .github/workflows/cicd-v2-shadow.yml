@@ -126,6 +126,24 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      # The stock 24.04 engine may lack platform-specific manifest descriptors.
+      # Trivy must use the same socket as docker pull and image inspect.
+      - uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          version: v29.10.2
+          set-host: true
+          daemon-config: |
+            {"features": {"containerd-snapshotter": true}}
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.8.1
+      - name: Require platform-aware Docker and the containerd image store
+        run: |
+          set -Eeuo pipefail
+          test -n "$DOCKER_HOST"
+          docker version --format '{{.Client.Version}} {{.Server.Version}}'
+          docker info --format '{{json .DriverStatus}}' | grep -F 'io.containerd.snapshotter.v1'
+          docker image inspect --help | grep -F -- '--platform'
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567
         with:
           version: v0.77.0
@@ -169,6 +187,9 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.8.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: shadow-candidate-${{ github.run_id }}-${{ github.run_attempt }}
