@@ -152,7 +152,8 @@ jobs:
   exercise:
     name: Test the candidate by digest with disposable data
     needs: candidate
-    runs-on: ubuntu-latest
+    # Match Integration's Chromium runner for Playwright 1.59.1.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
