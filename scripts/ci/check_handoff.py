@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from candidate_evidence import ensure_fresh
-from release_candidate import compose_model, git, inputs_at, lock, overlay, role_owners
+from release_candidate import compose_model, git, inputs_at, lock, overlay, renderer_version, role_owners
 from release_io import canonical_sha256, decode, require
 
 
@@ -29,12 +29,16 @@ def check(directory, sha, fingerprint, run, attempt):
     ), "Gitlink or image changed")
     require(decode((directory / "images.json").read_bytes()) == overlay(images, smoke=True),
             "Unexpected Compose overrides")
+    version = renderer_version()
+    require(version == doc["content"]["compose_version"], "Docker Compose version changed")
     roles, resources = compose_model(images, smoke=False)
     test_roles, test_resources = compose_model(images, smoke=True)
     expected = lock(roles=roles, resources=resources, test_roles=test_roles,
                     test_resources=test_resources, schema=doc["content"]["schema"],
-                    files=files, audit=audit)
-    require(expected == doc, "Compose inputs, policy or root tree changed")
+                    files=files, audit=audit, compose_version=version)
+    for field, value in expected["content"].items():
+        require(value == doc["content"].get(field), "Changed candidate input: " + field)
+    require(expected == doc, "Unexpected candidate fields")
 
 
 if __name__ == "__main__":

@@ -66,11 +66,17 @@ def freeze(model, images, *, smoke=False):
     return roles
 
 
-def lock(*, roles, resources, test_roles, test_resources, schema, files, audit):
+def renderer_version():
+    version = command("docker", "compose", "version", "--short").decode().strip()
+    require(re.fullmatch(r"[a-zA-Z0-9.+_-]{1,80}", version), "Invalid Compose version")
+    return version
+
+
+def lock(*, roles, resources, test_roles, test_resources, schema, files, audit, compose_version):
     require(set(schema) == set(SCHEMAS), "Missing migrations")
     content = {
         "schema_version": 1, "policy_version": "root-candidate-v2-1",
-        "platform": runtime.PLATFORM, "publisher": PUBLISHER_SHA,
+        "platform": runtime.PLATFORM, "publisher": PUBLISHER_SHA, "compose_version": compose_version,
         "roles": roles, "resources": canonical_sha256(resources),
         "smoke_roles": test_roles, "smoke_resources": canonical_sha256(test_resources),
         "schema": schema, "root_inputs": files,
@@ -181,7 +187,8 @@ def collect():
     check_head(root_sha)
     ensure_fresh(started, datetime.now(timezone.utc))
     return lock(roles=roles, resources=resources, test_roles=test_roles,
-                test_resources=test_resources, schema=schema, files=files, audit=audit)
+                test_resources=test_resources, schema=schema, files=files, audit=audit,
+                compose_version=renderer_version())
 
 
 def check_head(sha):

@@ -7,11 +7,17 @@ from unittest.mock import patch
 from candidate_evidence import ensure_fresh, scan, select_manifest, validate_inputs
 from release_io import canonical_sha256
 from runtime_contract import BASES, SYNTAX
-from release_candidate import freeze, lock, role_owners, EDGE, PROFILE
+from release_candidate import freeze, lock, role_owners, EDGE, PROFILE, ROOT
 from release_shadow import INFRA_ROLES, SCHEMAS, infra_pins
 
 
 class SecurityTests(unittest.TestCase):
+    def test_candidate_and_browser_use_the_same_supported_runner(self):
+        source = (ROOT / ".github/workflows/cicd-v2-shadow.yml").read_text(encoding="utf-8")
+        for job in ("candidate", "exercise"):
+            block = source.split(f"\n  {job}:\n", 1)[1].split("\n    steps:", 1)[0]
+            self.assertIn("\n    runs-on: ubuntu-24.04\n", block)
+
     def test_only_exact_unique_attempt_is_accepted(self):
         item = {"name": "service-build-" + "a" * 64 + "-2", "expired": False}
         self.assertEqual(select_manifest([item], 2), item)
@@ -105,10 +111,13 @@ class CompositionTests(unittest.TestCase):
         roles = freeze(self.model, self.images)
         args = dict(roles=roles, resources={}, test_roles=roles, test_resources={},
                     schema={k: "5" * 64 for k in SCHEMAS}, files={"policy": "a"},
+                    compose_version="5.1.0",
                     audit={"root_commit": "a" * 40, "attempt": 1})
         old = lock(**args)
         self.assertTrue(old["shadow_only"])
         args["audit"] = {"root_commit": "b" * 40, "attempt": 2}
         self.assertEqual(old["release_inputs_sha256"], lock(**args)["release_inputs_sha256"])
+        changed_tool = lock(**{**args, "compose_version": "5.2.0"})
+        self.assertNotEqual(old["release_inputs_sha256"], changed_tool["release_inputs_sha256"])
         args["files"]["policy"] = "b"
         self.assertNotEqual(old["release_inputs_sha256"], lock(**args)["release_inputs_sha256"])
