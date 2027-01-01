@@ -29,7 +29,8 @@ class HandoffTests(unittest.TestCase):
         self.adapter = load_adapter()
         self.roles = {
             name: {"image": "ghcr.io/yemeal/andruha-ci-" + name + "@sha256:" + digest * 64}
-            for name, digest in [("api-gateway", "1"), ("websocket-gateway-service", "2")]
+            for name, digest in [("api-gateway", "1"), ("websocket-gateway-service", "2"),
+                                 ("identity-service", "3")]
         }
         self.content = {"roles": self.roles, "platform": "linux/amd64",
                         "policy_version": "root-candidate-v2-1"}
@@ -40,6 +41,14 @@ class HandoffTests(unittest.TestCase):
 
     def write(self):
         self.path.write_text(json.dumps(self.doc), encoding="utf-8")
+
+    def test_isolated_profile_proxy_runs_on_the_verified_identity_runtime(self):
+        proxy = {"image": "andruha/identity-service:local",
+                 "entrypoint": ["python", "/e2e/profile_proxy.py"]}
+        images = self.adapter.bind({"profile-proxy": proxy}, self.path)
+        self.assertEqual(images["profile-proxy"], self.roles["identity-service"]["image"])
+        self.assertEqual(proxy["image"], images["profile-proxy"])
+        self.assertEqual(proxy["entrypoint"], ["python", "/e2e/profile_proxy.py"])
 
     def test_both_peers_use_the_pinned_runtime(self):
         services = {name: {"image": "andruha/previous:local"} for name in (

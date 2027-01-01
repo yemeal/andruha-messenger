@@ -18,6 +18,19 @@ class SecurityTests(unittest.TestCase):
             block = source.split(f"\n  {job}:\n", 1)[1].split("\n    steps:", 1)[0]
             self.assertIn("\n    runs-on: ubuntu-24.04\n", block)
 
+    def test_shadow_inspects_descriptors_and_shares_a_pinned_compose(self):
+        source = (ROOT / ".github/workflows/cicd-v2-shadow.yml").read_text(encoding="utf-8")
+        verifier, browser = source.split("\n  candidate:\n", 1)[1].split("\n  exercise:\n")
+        before_pull = verifier.split("Authenticate to GHCR", 1)[0]
+        self.assertRegex(before_pull, r"docker/setup-docker-action@[0-9a-f]{40}")
+        self.assertIn('"containerd-snapshotter": true', before_pull)
+        # Trivy uses the Docker API directly and must scan the same daemon as the CLI.
+        self.assertIn("set-host: true", before_pull)
+        for job in (verifier, browser):
+            setup = job.split("Authenticate to GHCR", 1)[0].split("docker/setup-compose-action@", 1)
+            self.assertEqual(len(setup), 2)
+            self.assertRegex(setup[1], r"^[0-9a-f]{40}[^\n]*\n +with:\n +version: v5\.8\.1\n")
+
     def test_only_exact_unique_attempt_is_accepted(self):
         item = {"name": "service-build-" + "a" * 64 + "-2", "expired": False}
         self.assertEqual(select_manifest([item], 2), item)

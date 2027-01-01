@@ -16,11 +16,13 @@ def bind(services, path):
             or content["policy_version"] != "root-candidate-v2-1"
             or content["platform"] != "linux/amd64"):
         raise ValueError("Invalid shadow candidate")
-    peers = {"api-gateway-peer": "api-gateway",
-             "websocket-gateway-peer": "websocket-gateway-service"}
+    # The isolated proxy mounts profile_proxy.py and uses Identity's Python runtime.
+    test_roles = {"api-gateway-peer": "api-gateway",
+                  "websocket-gateway-peer": "websocket-gateway-service",
+                  "profile-proxy": "identity-service"}
     images = {}
     for name, spec in services.items():
-        owner = peers.get(name, name)
+        owner = test_roles.get(name, name)
         image = content["roles"][owner]["image"]
         if "build" in spec or not re.fullmatch(r"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}", image):
             raise ValueError(f"Unpinned or buildable E2E role: {name}")
