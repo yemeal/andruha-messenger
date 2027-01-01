@@ -1,5 +1,8 @@
 name: CI/CD v2 shadow
+run-name: CI/CD v2 shadow / ${{ inputs.operation || github.event_name }}
 on:
+  push:
+    branches: [prod]
   pull_request:
     branches: [dev, prod]
     paths:
@@ -15,14 +18,14 @@ on:
       operation:
         type: choice
         description: Read-only check
-        options: [profile, compare, candidate, prove]
+        options: [profile, compare, candidate, prove, recheck]
         required: true
       previous_run:
         type: string
         description: First run ID (prod Integration for compare, dev candidate for prove)
       candidate_run:
         type: string
-        description: Second run ID (prod Integration for compare, dev candidate for prove)
+        description: Second run ID for comparison, or optional latest dev candidate ID for recheck
 
 permissions:
   contents: read
@@ -134,9 +137,12 @@ jobs:
     name: Verify the eight signed builds and refresh image scans
     needs: policy
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.operation == 'candidate' &&
       github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
-      github.ref == 'refs/heads/dev'
+      ((github.event_name == 'workflow_dispatch' && inputs.operation == 'candidate' &&
+        github.ref == 'refs/heads/dev') ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'recheck' &&
+        (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')) ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/prod'))
     # Render the manifest with the same Compose environment as the browser job.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -194,9 +200,36 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  verify-candidate:
+    name: Verify the current composition against tested dev images
+    needs: candidate
+    if: github.event_name == 'push' || inputs.operation == 'recheck'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: shadow-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate
+      - name: Require current refs, matching build inputs and complete E2E
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_RUN: ${{ inputs.candidate_run }}
+          CANDIDATE: ${{ runner.temp }}/candidate
+          FINGERPRINT: ${{ needs.candidate.outputs.fingerprint }}
+        run: python scripts/ci/candidate_gate.py >> "$GITHUB_STEP_SUMMARY"
+
   exercise:
     name: Test the candidate by digest with disposable data
     needs: candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'candidate'
     # Match Integration's Chromium runner for Playwright 1.59.1.
     runs-on: ubuntu-24.04
     timeout-minutes: 60

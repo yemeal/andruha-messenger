@@ -71,7 +71,8 @@ def inventory(path, commit):
 
 
 def latest(service, commit, branch):
-    require(branch == "dev" and re.fullmatch(runtime.PIN, commit), "Expected a dev gitlink")
+    require(branch in {"dev", "prod"} and re.fullmatch(runtime.PIN, commit),
+            "Expected a release branch gitlink")
     runs = api(runtime.repository(service), "actions/workflows/ci.yml/runs?"
                f"event=push&branch={branch}&head_sha={commit}&per_page=1")["workflow_runs"]
     require(len(runs) == 1, "Missing CI on gitlink")
@@ -80,13 +81,19 @@ def latest(service, commit, branch):
     require(run["head_sha"] == commit and run["head_branch"] == branch
             and run["status"] == "completed" and run["conclusion"] == "success",
             "Wrong or unsuccessful push attempt")
+    repo = runtime.repository(service)
+    head = api(repo, f"branches/{branch}")
+    require(head["protected"] is True, "Unprotected service branch")
+    if head["commit"]["sha"] != commit:
+        comparison = api(repo, f"compare/{commit}...{head['commit']['sha']}")
+        require(comparison["status"] == "ahead", "Service commit outside protected branch")
     return run
 
 
-def fetch_service(service, commit):
+def fetch_service(service, commit, branch):
     repo = runtime.repository(service)
     path = "services/frontend" if service == "frontend" else "services/backend/" + service
-    run = latest(service, commit, "dev")
+    run = latest(service, commit, branch)
     tree = command("git", "-C", path, "rev-parse", commit + "^{tree}").decode().strip()
     require(run["head_commit"]["tree_id"] == tree, "Build tree differs from gitlink")
     number = run["id"]
@@ -103,7 +110,7 @@ def fetch_service(service, commit):
     require(os.environ["POLICY_SHA"] == PUBLISHER_SHA, "Unexpected publisher policy")
     image, origin = runtime.signed_document(service, run, manifest, data)
     runtime.pull(image)
-    require(runtime.identity(latest(service, commit, "dev")) == runtime.identity(run),
+    require(runtime.identity(latest(service, commit, branch)) == runtime.identity(run),
             "CI attempt changed during verification")
     return dict(image=image, source_commit=commit, source_tree=tree, build_run=origin,
                 build_inputs_sha256=data["build_inputs_sha256"],
