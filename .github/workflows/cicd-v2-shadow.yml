@@ -15,14 +15,14 @@ on:
       operation:
         type: choice
         description: Read-only check
-        options: [profile, compare, candidate]
+        options: [profile, compare, candidate, prove]
         required: true
       previous_run:
         type: string
-        description: Prior successful prod Integration run ID for comparison
+        description: First run ID (prod Integration for compare, dev candidate for prove)
       candidate_run:
         type: string
-        description: New successful prod Integration run ID for comparison
+        description: Second run ID (prod Integration for compare, dev candidate for prove)
 
 permissions:
   contents: read
@@ -103,6 +103,32 @@ jobs:
           path: ${{ runner.temp }}/plan/*.json
           if-no-files-found: error
           retention-days: 30
+
+  prove:
+    name: Compare two complete shadow runs on dev
+    needs: policy
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'prove' &&
+      github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
+      github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify the runs, inputs, coverage and cleanup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.previous_run }}
+          SECOND: ${{ inputs.candidate_run }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$FIRST" =~ ^[1-9][0-9]+$ && "$SECOND" =~ ^[1-9][0-9]+$ ]]
+          python scripts/ci/shadow_proof.py compare "$FIRST" "$SECOND" >> "$GITHUB_STEP_SUMMARY"
 
   candidate:
     name: Verify the eight signed builds and refresh image scans
@@ -224,6 +250,8 @@ jobs:
           uv run --locked python -m unittest discover -s ../../../scripts/e2e -p test_messages_m5.py -v
           uv run --locked python ../../../scripts/e2e/run_messages.py --m4 --m2 --m4-browser --m5 \
             --candidate "$CANDIDATE/release.lock.json"
+      - name: Check scenario coverage, pinned roles and cleanup
+        run: python scripts/ci/shadow_proof.py check-local
       - name: Confirm the tested root revision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -238,5 +266,5 @@ jobs:
           path: |
             ${{ runner.temp }}/andruha-identity-e2e-*/messages-results.json
             ${{ runner.temp }}/andruha-identity-e2e-*/cleanup.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
