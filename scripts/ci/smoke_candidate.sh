@@ -20,10 +20,16 @@ cleanup() {
     "${compose[@]}" down --volumes --remove-orphans
 }
 trap cleanup EXIT
+extra=()
+case "${1:-}" in
+    "") ;;
+    --rollout) extra=(identity-relay identity-registration-reconciler) ;;
+    *) exit 2 ;;
+esac
 "${compose[@]}" config --quiet
 "${compose[@]}" up --detach --no-build --wait --wait-timeout 240 \
     api-gateway identity-service user-profile-service messages-dialogues-service \
-    websocket-gateway-service object-storage-service link-preview-service frontend web
+    websocket-gateway-service object-storage-service link-preview-service frontend web "${extra[@]}"
 "${compose[@]}" exec -T web caddy validate --config /etc/caddy/Caddyfile
 curl -fsS -D "$RUNNER_TEMP/live-headers" http://127.0.0.1:8080/health/live | grep -q '"status":"ok"'
 grep -iq '^x-request-id:' "$RUNNER_TEMP/live-headers"
@@ -38,3 +44,6 @@ curl -kfsS -D "$RUNNER_TEMP/js-headers" "$url$asset" -o /dev/null
 grep -iq '^cache-control: .*immutable' "$RUNNER_TEMP/js-headers"
 [[ $(curl -ksS -o /dev/null -w '%{http_code}' "$url/assets/missing-shadow.js") == 404 ]]
 [[ $(curl -ksS -o /dev/null -w '%{http_code}' "$url/design-book/") == 404 ]]
+if [[ ${1:-} == --rollout ]]; then
+    python scripts/ci/exercise_rollout.py
+fi

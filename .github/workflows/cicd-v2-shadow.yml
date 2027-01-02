@@ -18,7 +18,7 @@ on:
       operation:
         type: choice
         description: Read-only check
-        options: [profile, compare, candidate, prove, recheck]
+        options: [profile, compare, candidate, prove, recheck, rollout]
         required: true
       previous_run:
         type: string
@@ -138,7 +138,8 @@ jobs:
     needs: policy
     if: >-
       github.repository == 'yemeal/andruha-messenger' && github.ref_protected &&
-      ((github.event_name == 'workflow_dispatch' && inputs.operation == 'candidate' &&
+      ((github.event_name == 'workflow_dispatch' &&
+        (inputs.operation == 'candidate' || inputs.operation == 'rollout') &&
         github.ref == 'refs/heads/dev') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'recheck' &&
         (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/prod')) ||
@@ -203,7 +204,7 @@ jobs:
   verify-candidate:
     name: Verify the current composition against tested dev images
     needs: candidate
-    if: github.event_name == 'push' || inputs.operation == 'recheck'
+    if: github.event_name == 'push' || inputs.operation == 'recheck' || inputs.operation == 'rollout'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -225,6 +226,50 @@ jobs:
           CANDIDATE: ${{ runner.temp }}/candidate
           FINGERPRINT: ${{ needs.candidate.outputs.fingerprint }}
         run: python scripts/ci/candidate_gate.py >> "$GITHUB_STEP_SUMMARY"
+
+  rollout:
+    name: Rehearse targeted changes and rollback in an isolated project
+    needs: [candidate, verify-candidate]
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'rollout' &&
+      github.ref == 'refs/heads/dev' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      LINK_PREVIEW_SERVICE_TOKEN: isolated-ci-preview-only
+      COMPOSE_PROJECT_NAME: shadow-${{ github.run_id }}-${{ github.run_attempt }}
+      FINGERPRINT: ${{ needs.candidate.outputs.fingerprint }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+        with:
+          version: v5.8.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: shadow-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate
+      - name: Authenticate to GHCR for pull only
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: printf '%s' "$READ_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Exercise frontend and Identity configuration, failure and recovery
+        env:
+          CANDIDATE: ${{ runner.temp }}/candidate
+          GATEWAY_PORT: "127.0.0.1:8080"
+        run: bash scripts/ci/smoke_candidate.sh --rollout
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rollout-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rollout-results.json
+          if-no-files-found: error
+          retention-days: 30
 
   exercise:
     name: Test the candidate by digest with disposable data
