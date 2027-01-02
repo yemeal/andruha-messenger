@@ -98,7 +98,7 @@ def check_local(path, temp, fingerprint):
     check_result(data["messages-results.json"], data["cleanup.json"], doc["content"]["roles"])
 
 
-def check_manifest(doc, images, run):
+def check_manifest(doc, images, run, *, not_after=None):
     audit, content = doc["audit"], doc["content"]
     head = run["head_sha"]
     require(doc["shadow_only"] is True and content["schema_version"] == 1
@@ -131,8 +131,9 @@ def check_manifest(doc, images, run):
         require({name: spec["image"] for name, spec in content[model].items()} == expected,
                 "Image inventory changed: " + model)
     started = datetime.fromisoformat(audit["scanned_since"])
-    require(datetime.fromisoformat(run["run_started_at"]) <= started
-            <= datetime.fromisoformat(run["updated_at"]), "Scan outside the run")
+    end = not_after if not_after is not None else datetime.fromisoformat(run["updated_at"])
+    require(datetime.fromisoformat(run["run_started_at"]) <= started <= end,
+            "Scan outside the run")
     return started
 
 
@@ -152,6 +153,7 @@ def inspect_run(number, head):
     check_result(decode(reports["messages-results.json"]), decode(reports["cleanup.json"]),
                  doc["content"]["roles"])
     return {"run_id": number, "attempt": attempt, "scanned_since": started,
+            "services": doc["audit"]["services"],
             "fingerprint": doc["release_inputs_sha256"]}
 
 

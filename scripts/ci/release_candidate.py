@@ -143,14 +143,17 @@ def compose_model(images, *, smoke):
 
 
 def collect():
-    """Only on the current protected dev. Fetch and scan immutable runtimes, never build."""
+    """Fetch and scan immutable runtimes on the current protected release branch."""
     root_sha = git("rev-parse", "HEAD").decode().strip()
-    require(Path.cwd().resolve() == ROOT and os.environ.get("GITHUB_REF") == "refs/heads/dev"
+    branch = os.environ.get("GITHUB_REF_NAME")
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    require(Path.cwd().resolve() == ROOT and branch in {"dev", "prod"}
+            and os.environ.get("GITHUB_REF") == f"refs/heads/{branch}"
             and os.environ.get("GITHUB_REF_PROTECTED") == "true"
-            and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and (event == "workflow_dispatch" or (branch == "prod" and event == "push"))
             and os.environ.get("GITHUB_REPOSITORY") == runtime.ROOT
-            and os.environ.get("GITHUB_SHA") == root_sha, "Expected a protected root dispatch")
-    check_head(root_sha)
+            and os.environ.get("GITHUB_SHA") == root_sha, "Expected a protected root run")
+    check_head(root_sha, branch)
     sources, files = inputs_at(root_sha)
     sources["frontend"] = sources.pop("web")
     require(set(sources) == runtime.SERVICES | {PROFILE}, "Unreviewed source inventory")
@@ -160,13 +163,13 @@ def collect():
     for service, commit in sorted(sources.items()):
         print("Verifying", service, commit, flush=True)
         if service == PROFILE:
-            proof = profile_proof.fetch_verified("dev", rescan=True)
+            proof = profile_proof.fetch_verified(branch, rescan=True)
             record = {key: proof[key] for key in (
                 "image", "source_commit", "source_tree", "build_run", "verification_run",
                 "provenance", "verified_at", "build_inputs_sha256",
             )}
         else:
-            record = fetch_service(service, commit)
+            record = fetch_service(service, commit, branch)
             scan(record["image"])
         require(record["source_commit"] == commit, "Evidence does not match root gitlink")
         records[service] = record
@@ -179,23 +182,26 @@ def collect():
     schema = {service: schema_hash(service, sources[service]) for service in SCHEMAS}
     audit = {
         "root_commit": root_sha, "root_tree": git("rev-parse", "HEAD^{tree}").decode().strip(),
+        "branch": branch,
         "run_id": int(os.environ["GITHUB_RUN_ID"]), "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
         "services": records, "edge": {"image": EDGE, "integration_run": 52467237523},
         "scanned_since": started.isoformat(),
         "scanner": command("trivy", "--version").decode().splitlines()[0],
     }
-    check_head(root_sha)
+    check_head(root_sha, branch)
     ensure_fresh(started, datetime.now(timezone.utc))
     return lock(roles=roles, resources=resources, test_roles=test_roles,
                 test_resources=test_resources, schema=schema, files=files, audit=audit,
                 compose_version=renderer_version())
 
 
-def check_head(sha):
+def check_head(sha, name="dev"):
     from release_io import api
 
-    branch = api(runtime.ROOT, "branches/dev")
-    require(branch["protected"] and branch["commit"]["sha"] == sha, "Superseded root dev")
+    require(name in {"dev", "prod"}, "Unexpected release branch")
+    branch = api(runtime.ROOT, "branches/" + name)
+    require(branch["protected"] is True and branch["commit"]["sha"] == sha,
+            "Superseded root " + name)
 
 
 def write(directory):
